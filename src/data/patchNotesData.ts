@@ -21,10 +21,58 @@ export interface PatchNoteRelease {
 export const PATCH_NOTES_DATA: Record<'ko' | 'en' | 'ja', PatchNoteRelease[]> = {
   ko: [
     {
+      version: 'v1.1.6',
+      title: 'V.1.1.6 정식 업데이트 패치노트',
+      badge: 'v1.1.6',
+      isLatest: true,
+      categories: [
+        {
+          icon: '📋',
+          title: '미등장 시설 최초 진입 참모(일레인) 조언 시스템 도입',
+          color: '#ffd54f',
+          bullets: [
+            {
+              title: '13종 성채 & 차원 시설 최초 방문 맞춤형 브리핑',
+              desc: '초반 튜토리얼 이후, 아직 안내받지 않았던 시설(성화·병기창·병참고·병동·연금 공방·블랙 마켓·성채 묘지·백과 도감·영혼의 제단·차원 게이트·아레나·네메시스·영지 침공)에 처음 진입할 때 수석 오퍼레이터 일레인이 핵심 기능과 운용 전술을 안내합니다.'
+            },
+            {
+              title: '로컬·클라우드 연동 1회 표시 보장 & 한·영·일 다국어 지원',
+              desc: '각 시설의 조언 확인 여부는 세이브 데이터에 영구 기록되어 재방문 시 방해하지 않으며, 3개 국어 번역이 완벽 적용되었습니다.'
+            }
+          ]
+        },
+        {
+          icon: '⚔️',
+          title: '3차 전직 초월 궁극기 & 스킬 연계 정밀 고도화',
+          color: '#80deea',
+          bullets: [
+            {
+              title: '빅뱅 크로노스 & 차원참 스킬 태그·콤보·VFX 개선',
+              desc: '크로노 아콘의 [빅뱅 크로노스] 마법 태그 및 시공 폭발 연출 매핑과 쿨다운 단축 패시브 계승을 보완하고, 보이드 스트라이더의 [차원참] 환영 참격 연출 및 [공허 섬광보] 회피 버프를 정밀 동기화했습니다.'
+            },
+            {
+              title: '발할라 워로드 & 오메가 데드아이 고유 버프 반영',
+              desc: '[불멸의 진격] 시전자 손실 체력 비례 공격력 추가 폭증 및 [영점 사격 은신] 치명 공격력 증폭 효과를 완벽히 연동했습니다.'
+            }
+          ]
+        },
+        {
+          icon: '🛡️',
+          title: '던전 전투 중 백그라운드 전환 4중 상태 보존 강화',
+          color: '#69f0ae',
+          bullets: [
+            {
+              title: '백그라운드 진입 즉시 전투 스냅샷 강제 동기화 & 안전 철수',
+              desc: '전투 도중 앱이 백그라운드로 밀릴 때 실시간 전투 상태를 즉시 영구 저장하며, 10분 초과 장기 이탈 시에도 전리품을 보존한 채 성채로 안전 철수하도록 보호망을 구축했습니다.'
+            }
+          ]
+        }
+      ]
+    },
+    {
       version: 'v1.1.5',
       title: 'V.1.1.5 정식 업데이트 패치노트',
       badge: 'v1.1.5',
-      isLatest: true,
       categories: [
         {
           icon: '🖥️',
@@ -444,10 +492,58 @@ export const PATCH_NOTES_DATA: Record<'ko' | 'en' | 'ja', PatchNoteRelease[]> = 
   ],
   en: [
     {
+      version: 'v1.1.6',
+      title: 'V.1.1.6 Official Update Patch Notes',
+      badge: 'v1.1.6',
+      isLatest: true,
+      categories: [
+        {
+          icon: '📋',
+          title: 'First-Visit Facility Advisor Briefings (Chief Operator Elaine)',
+          color: '#ffd54f',
+          bullets: [
+            {
+              title: 'Tailored Tactical Briefings Across 13 Citadel & Dimensional Facilities',
+              desc: 'After completing the onboarding tutorial, entering unvisited facilities (Bonfire, Armory, Central Logistics, Ward, Alchemy Workshop, Black Market, Cemetery, Codex, Sanctuary, Anchor Gate, Arena, Nemesis, and Territory Invasion) for the first time triggers Chief Operator Elaine\'s tactical briefing.'
+            },
+            {
+              title: 'Cloud-Synced One-Time Tracking & Full KO/EN/JA Localization',
+              desc: 'Viewed briefings are saved across local and cloud progress so they never repeat intrusively, with complete multilingual support.'
+            }
+          ]
+        },
+        {
+          icon: '⚔️',
+          title: 'Tier 3 Transcendence Ultimates & Skill Combo Refinements',
+          color: '#80deea',
+          bullets: [
+            {
+              title: 'Big Bang Chronos & Void Slash Tag, Combo & VFX Upgrades',
+              desc: 'Enhanced Chrono Archon\'s [Big Bang Chronos] magic tag, arcane nova VFX, and cooldown reduction passive inheritance, alongside Void Strider\'s [Void Slash] phantom slash VFX and [Void Phantom Flicker] evasion buff.'
+            },
+            {
+              title: 'Valhalla Warlord & Omega Deadeye Signature Buffs',
+              desc: 'Synchronized [Immortal Vanguard] missing-HP bonus ATK scaling and [Zeroing Stealth] bonus critical ATK amplification.'
+            }
+          ]
+        },
+        {
+          icon: '🛡️',
+          title: '4-Layer Battle State Persistence & Safe Background Recovery',
+          color: '#69f0ae',
+          bullets: [
+            {
+              title: 'Instant Background Snapshot Sync & Safe Emergency Retreat',
+              desc: 'Immediately saves live combat snapshots upon app backgrounding and replaces harsh 10-minute background wipeouts with safe loot-preserving citadel retreats.'
+            }
+          ]
+        }
+      ]
+    },
+    {
       version: 'v1.1.5',
       title: 'V.1.1.5 Official Update Patch Notes',
       badge: 'v1.1.5',
-      isLatest: true,
       categories: [
         {
           icon: '🖥️',
@@ -852,10 +948,58 @@ export const PATCH_NOTES_DATA: Record<'ko' | 'en' | 'ja', PatchNoteRelease[]> = 
   ],
   ja: [
     {
+      version: 'v1.1.6',
+      title: 'V.1.1.6 正式アップデート パッチノート',
+      badge: 'v1.1.6',
+      isLatest: true,
+      categories: [
+        {
+          icon: '📋',
+          title: '未訪問施設への初回進入時・参謀(エレイン)助言システム導入',
+          color: '#ffd54f',
+          bullets: [
+            {
+              title: '全13種の城塞＆次元施設における初回カスタムブリーフィング',
+              desc: '序盤チュートリアル完了後、未案内の各施設(聖火・兵器廠・兵站庫・病棟・錬金工房・ブラックマーケット・墓地・百科図鑑・魂の祭壇・次元ゲート・アリーナ・ネメシス・領地侵攻)へ初めて入った際、首席オペレーターのエレインが機能と運用戦術を案内します。'
+            },
+            {
+              title: 'クラウド連動の1回表示保証＆日・韓・英3言語完全対応',
+              desc: '確認済みの施設助言はローカルおよびクラウドセーブに記録され重複表示されず、3言語ローカライズに完全対応しました。'
+            }
+          ]
+        },
+        {
+          icon: '⚔️',
+          title: '3次転職・超越究極技＆スキル連携の精密高度化',
+          color: '#80deea',
+          bullets: [
+            {
+              title: 'ビッグバン・クロノス＆次元斬のタグ・コンボ・VFX改善',
+              desc: 'クロノアーコンの【ビッグバン・クロノス】魔法タグ・秘術爆発演出とCT短縮パッシブ継承を補完し、ヴォイドストライダーの【次元斬】幻影斬撃演出および【虚空閃光歩】回避バフを同期しました。'
+            },
+            {
+              title: 'ヴァルハラ・ウォーロード＆オメガ・デッドアイ固有バフ反映',
+              desc: '【不滅の進撃】損失HP比例の追加攻撃力増幅および【零点射撃隠密】致命攻撃力増幅効果を完全連動しました。'
+            }
+          ]
+        },
+        {
+          icon: '🛡️',
+          title: 'ダンジョン戦闘中のバックグラウンド4重状態保存強化',
+          color: '#69f0ae',
+          bullets: [
+            {
+              title: 'バックグラウンド移行時の即時戦闘保存＆緊急安全撤退',
+              desc: '戦闘中にアプリがバックグラウンドへ移行した瞬間に戦闘状態を即時保存し、10分超過離脱時も全滅ではなく戦利品を保持して城塞へ安全撤退するよう改善しました。'
+            }
+          ]
+        }
+      ]
+    },
+    {
       version: 'v1.1.5',
       title: 'V.1.1.5 正式アップデート パッチノート',
       badge: 'v1.1.5',
-      isLatest: true,
       categories: [
         {
           icon: '🖥️',

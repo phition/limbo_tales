@@ -730,7 +730,7 @@ export const SystemMenuDrawer: React.FC<Props> = ({ open, onClose, onOpenGuide, 
         <div className="p-3 bg-[#08090d] border-t border-[#1f293d] text-center text-[10px] text-[#607d8b] flex flex-col items-center gap-0.5">
           <div className="font-medium text-[#8b9bb4]">Limbo: Ark of the Abyss</div>
           <div className="text-[10px] text-[#8b9bb4]">published by BumPCaT.net</div>
-          <div className="font-mono text-[11px] text-[#c8aa6e] font-bold">V.1.1.5</div>
+          <div className="font-mono text-[11px] text-[#c8aa6e] font-bold">V.1.1.6</div>
           <div className="text-[9px] text-[#4a5568]">Firebase Connected</div>
         </div>
       </div>

@@ -3,21 +3,26 @@ import ReactDOM from 'react-dom';
 import { TutorialStep, TUTORIAL_STEPS } from '../data/tutorialSteps';
 import { CustomAssetService } from '../services/CustomAssetService';
 import { I18nService } from '../i18n/I18nService';
+import { registerBackButtonHandler } from '../utils/nativeBridge';
 
 interface Props {
   currentStepId: string;
   onAdvanceStep: (nextStepId?: string) => void;
   onSkipTutorial: () => void;
   isOpen: boolean;
+  customStep?: TutorialStep | null;
+  isFacilityGuide?: boolean;
 }
 
 export const TutorialGuideOverlay: React.FC<Props> = ({
   currentStepId,
   onAdvanceStep,
   onSkipTutorial,
-  isOpen
+  isOpen,
+  customStep = null,
+  isFacilityGuide = false,
 }) => {
-  const currentStep = TUTORIAL_STEPS.find(s => s.id === currentStepId);
+  const currentStep = customStep || TUTORIAL_STEPS.find(s => s.id === currentStepId);
   const [currentMessageIndex, setCurrentMessageIndex] = useState(0);
   const [displayedText, setDisplayedText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -117,7 +122,29 @@ export const TutorialGuideOverlay: React.FC<Props> = ({
   useEffect(() => {
     setCurrentMessageIndex(0);
     setIsDialogueDismissed(false);
-  }, [currentStepId]);
+  }, [currentStepId, customStep?.id]);
+
+  // 시설 최초 진입 참모 브리핑 열림 시 Esc 및 모바일 뒤로가기로 브리핑만 우선 닫기
+  useEffect(() => {
+    if (!isOpen || !isFacilityGuide) return;
+    const handleKeyCapture = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        onAdvanceStep(undefined);
+      }
+    };
+    window.addEventListener('keydown', handleKeyCapture, true);
+    const unregisterBack = registerBackButtonHandler(() => {
+      onAdvanceStep(undefined);
+      return true;
+    });
+    return () => {
+      window.removeEventListener('keydown', handleKeyCapture, true);
+      unregisterBack();
+    };
+  }, [isOpen, isFacilityGuide, onAdvanceStep]);
 
   // 타이핑 효과 구현 (현재 설정된 언어로 자동 번역 적용)
   useEffect(() => {
@@ -188,6 +215,10 @@ export const TutorialGuideOverlay: React.FC<Props> = ({
       // 대사 확인 후 대화창을 숨기고 타깃 스포트라이트만 강조 유지
       setIsDialogueDismissed(true);
     } else if (currentStep.allowOverlayClickNext) {
+      if (isFacilityGuide || customStep) {
+        onAdvanceStep(undefined);
+        return;
+      }
       if (currentStep.id === 'TUTORIAL_EXPAND_PRODUCTION') {
         onAdvanceStep('WAITING_TAVERN_UNLOCK');
         return;
@@ -385,13 +416,15 @@ export const TutorialGuideOverlay: React.FC<Props> = ({
         style={{ top: topSafeOffset }}
       >
         <span className="text-[11px] font-mono text-[#8b9bb4] bg-[#0c121e]/90 border border-[#202d44] px-2.5 py-1 rounded-full shadow-md backdrop-blur-sm">
-          {tr('튜토리얼 STEP')} {currentStep.order} / {TUTORIAL_STEPS.length}
+          {isFacilityGuide
+            ? `📋 ${tr('참모 시설 브리핑')}`
+            : `${tr('튜토리얼 STEP')} ${currentStep.order} / ${TUTORIAL_STEPS.length}`}
         </span>
         <button
           onClick={onSkipTutorial}
           className="text-xs px-3 py-1.5 rounded-full bg-[#241414]/95 border border-[#ef5350aa] text-[#ef5350] hover:bg-[#ef5350] hover:text-white transition-all font-bold shadow-lg cursor-pointer active:scale-95 flex items-center gap-1 backdrop-blur-sm min-h-[30px]"
         >
-          <span>{tr('건너뛰기 ✕')}</span>
+          <span>{tr(isFacilityGuide ? '브리핑 닫기 ✕' : '건너뛰기 ✕')}</span>
         </button>
       </div>
 
@@ -526,6 +559,10 @@ export const TutorialGuideOverlay: React.FC<Props> = ({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (isFacilityGuide || customStep) {
+                          onAdvanceStep(undefined);
+                          return;
+                        }
                         if (currentStep.id === 'TUTORIAL_EXPAND_PRODUCTION') {
                           onAdvanceStep('WAITING_TAVERN_UNLOCK');
                           return;
@@ -557,7 +594,9 @@ export const TutorialGuideOverlay: React.FC<Props> = ({
                     </span>
                   ) : (
                     <span>
-                      {isLastMessage ? tr('▶ 화면을 터치하여 다음 단계로 이동') : tr('▶ 계속하려면 터치하세요')}
+                      {isLastMessage
+                        ? tr(isFacilityGuide ? '▶ 화면을 터치하여 브리핑 종료' : '▶ 화면을 터치하여 다음 단계로 이동')
+                        : tr('▶ 계속하려면 터치하세요')}
                     </span>
                   )}
                 </span>

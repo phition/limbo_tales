@@ -589,3 +589,226 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     nextButtonLabel: '원정단 지휘 시작하기 (튜토리얼 완수) ⚔️'
   }
 ];
+
+export type FacilityGuideKey =
+  | 'bonfire'
+  | 'forge'
+  | 'storage'
+  | 'infirmary'
+  | 'alchemy'
+  | 'market'
+  | 'cemetery'
+  | 'codex'
+  | 'sanctuary'
+  | 'arena_hub'
+  | 'arena_pvp'
+  | 'nemesis'
+  | 'invasion';
+
+/**
+ * 초반 24단계 온보딩 튜토리얼이 완료되었거나 건너뛴 이후 상태인지 판별합니다.
+ */
+export function isPostEarlyTutorialState(options: {
+  tutorialStepId?: string;
+  showIntroStory?: boolean;
+  hasReturnedFromDungeon?: boolean;
+  unlockedDungeonFloor?: number;
+}): boolean {
+  if (options.showIntroStory) return false;
+  if (options.tutorialStepId) return false;
+
+  try {
+    const saved = localStorage.getItem('ark_tutorial_state');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed.isCompleted || parsed.isSkipped) {
+        return true;
+      }
+      if (parsed.hasStarted && parsed.currentStepId) {
+        return false;
+      }
+    }
+  } catch (_) {}
+
+  // 기존 진행 세이브(클라우드 복원 등)에서 이미 첫 원정 귀환 또는 2층 이상 해금된 경우
+  if (options.hasReturnedFromDungeon || (options.unlockedDungeonFloor || 1) >= 2) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * 초반 튜토리얼에서 직접 방문하지 않았던 시설들에 최초 진입할 때 출력되는 수석 오퍼레이터 일레인의 참모 브리핑
+ */
+export const FACILITY_ADVISOR_GUIDES: Record<FacilityGuideKey, TutorialStep> = {
+  bonfire: {
+    id: 'FACILITY_GUIDE_BONFIRE',
+    order: 1,
+    emotion: 'smile',
+    title: '방주의 성화 운용 브리핑',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '사령관님, 방주의 중심에서 타오르는 [방주의 성화]입니다. 영목(목재)을 공헌해 불씨 5스택을 쌓으면 5분간 신성한 온기가 방주 전체를 감쌉니다.',
+      '성화가 완전 점화되면 [영지 전 시설 생산량 +15%, 전투 획득 EXP +20%, 성채 대기 대원 지속 회복] 3대 버프가 동시 발동합니다. 심연 출격 직전이나 집중 증축 시기에 불꽃을 피워 효율을 극대화하십시오!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  forge: {
+    id: 'FACILITY_GUIDE_FORGE',
+    order: 2,
+    emotion: 'normal',
+    title: '심연의 병기창 기능 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '사령관님, 원정대의 무장을 책임지는 [심연의 병기창]에 오셨습니다. 이곳에서 무기·방어구·장신구를 단조하고, 횃불·식량·붕대·균열의 닻 등 필수 원정 보급품을 직접 제작할 수 있습니다.',
+      '또한 장비를 +10강까지 강화해 방어 무시 순수 피해를 끌어올리고, 심연에서 회수한 [침식된 장비]를 신성 정화하여 고성능 무구로 복원할 수 있습니다. 병기창을 증축할수록 상위 티어 도면이 해금되고 제작 비용도 절감됩니다!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  storage: {
+    id: 'FACILITY_GUIDE_STORAGE',
+    order: 3,
+    emotion: 'normal',
+    title: '방주 중앙 병참고 기능 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '방주의 모든 물자가 집결하는 [방주 중앙 병참고]입니다. 기초 원자재와 파밍 재료부터 원정 보급품, 보유 장비, 오파츠 및 신화 유물까지 모든 비축 현황을 한눈에 점검할 수 있습니다.',
+      '특히 병참고는 운영 유지비가 면제되며, 증축할수록 27종 전 자원의 최대 적재 한도가 대폭 확장됩니다. 상위 시설 증축이나 고티어 단조에 앞서 창고 용량이 부족하지 않도록 꾸준히 확장해 두십시오!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  infirmary: {
+    id: 'FACILITY_GUIDE_INFIRMARY',
+    order: 4,
+    emotion: 'worry',
+    title: '생체 복원 병동 기능 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '격전을 치르고 돌아온 대원들을 치료하는 [생체 복원 병동]입니다. 부상당하거나 지친 용병을 집중 치료 병상에 입원시키면 체력을 신속히 회복하며, 병동 Lv.4부터는 마나(MP)도 함께 복원됩니다.',
+      '입원 중인 대원은 원정 파티에서 잠시 제외되지만 매우 빠른 주기로 완치됩니다. 병동을 증축하면 최대 7병상까지 수용 인원이 늘어나고 치료 주기가 단축되어 연속 원정 회전율이 크게 높아집니다!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  alchemy: {
+    id: 'FACILITY_GUIDE_ALCHEMY',
+    order: 5,
+    emotion: 'smile',
+    title: '에테르 연금 공방 기능 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '고순도 마력을 다루는 [에테르 연금 공방]입니다. 정기적으로 에테르를 정제할 뿐만 아니라, 대원들의 고유 스킬과 습득한 마도 비전서 스킬을 강화해 위력을 비약적으로 높일 수 있습니다.',
+      '공방을 Lv.3 이상으로 증축하면 접두석·접미석으로 장비에 특수 옵션과 고유 인챈트 스킬을 부여하는 [마도 인챈트]가 개방됩니다. 정예 원정대 육성의 핵심 거점이니 적극 활용해 주십시오!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  market: {
+    id: 'FACILITY_GUIDE_MARKET',
+    order: 6,
+    emotion: 'normal',
+    title: '황혼의 블랙 마켓 기능 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '방주 외곽 상인들과 물자를 교역하는 [황혼의 블랙 마켓]입니다. 여유 자원을 골드로 매각하거나, 당장 부족한 기초·파밍·심연 희귀 재료를 골드로 즉시 조달할 수 있습니다.',
+      '마켓을 증축할수록 거래 가능 품목이 최대 17종까지 해금되고 환율 혜택이 강화되며, 방주의 최대 골드 보유 한도 확장 및 시설 유지비 감면 시너지까지 확보할 수 있습니다!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  cemetery: {
+    id: 'FACILITY_GUIDE_CEMETERY',
+    order: 7,
+    emotion: 'serious',
+    title: '성채 묘지 및 영령 추모 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '심연 탐사 중 장렬히 산화한 대원들이 잠든 [성채 묘지]입니다. 위령비에 추모 헌화를 올리면 안치된 영령 수에 비례하여 전투 경험치(EXP) 증가 가호와 심연 촉매 혜택을 받을 수 있습니다.',
+      '또한 안치된 영령과 공명하여 다음 원정 1회 동안 강력한 패시브를 부여받는 [영령의 가호 결속]이 가능하며, 소중한 영령은 잠금(최대 3위) 설정해 영구히 기릴 수 있습니다.'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  codex: {
+    id: 'FACILITY_GUIDE_CODEX',
+    order: 8,
+    emotion: 'smile',
+    title: '심연의 백과 & 회고록 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '심연에서 거둔 유산과 지식을 집대성하는 [심연의 백과 & 회고록]입니다. 단조 무구, 보스 장비, 비전 마도서, 서사 회고록, 고대 오파츠 등을 항목별로 등록하여 열람할 수 있습니다.',
+      '컬렉션을 등록할 때마다 원정대 전원의 공격력·방어력·체력 등 영구적인 패시브 보너스가 누적됩니다! 새로운 전리품을 획득해 [등록 가능] 알림이 뜨면 잊지 말고 도감을 채워 주십시오.'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  sanctuary: {
+    id: 'FACILITY_GUIDE_SANCTUARY',
+    order: 9,
+    emotion: 'smile',
+    title: '영혼의 제단 승격 기능 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '대원들의 영혼 파동을 일깨우는 [영혼의 제단]이 가동 중입니다! 제단은 용병들의 상위 클래스 전직(Lv.10 1차 · Lv.30 2차 · Lv.60 3차 초월)과 초월 각성 자격을 개방하는 신성한 중추 시설입니다.',
+      '실제 전직 및 초월 각성 의식은 [원정단 병영]의 대원 상세 카드에서 진행하실 수 있습니다. 제단 레벨을 높일수록 상위 전직 단계가 열리고 승급 성공 확률 보정이 강화됩니다!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  arena_hub: {
+    id: 'FACILITY_GUIDE_ARENA_HUB',
+    order: 10,
+    emotion: 'serious',
+    title: '차원 앵커 게이트 기능 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '평행 차원의 경계를 연결하는 [차원 앵커 게이트]에 진입하셨습니다! 이곳에서는 심연 원정과는 별개로 다른 차원의 사령관들과 실력을 겨루거나 초거대 위협에 맞서는 차원 작전이 펼쳐집니다.',
+      '기본 개방된 [차원 아레나] 결투장 외에도, 게이트 증축 단계에 따라 전 서버 협동 토벌인 [차원 네메시스(Lv.3)]와 상대 요새를 공략·수비하는 [차원 영지 침공(Lv.6)]이 순차 개방됩니다!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  arena_pvp: {
+    id: 'FACILITY_GUIDE_ARENA_PVP',
+    order: 11,
+    emotion: 'serious',
+    title: '차원 아레나 결투장 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '다른 차원의 지휘관 부대와 정면 승부를 벌이는 [차원 아레나]입니다. 주간 차원 칙령(금기 배지 및 상성 보너스)과 FEVER 시너지 족보 대결이 승패를 가르는 핵심 변수로 작용합니다.',
+      '결투에서 승리해 레이팅과 티어를 올리면 명예 코인을 획득하여 각 클래스 전용 고성능 투사 무구 등 특별한 보상을 교환할 수 있습니다. 최강의 결투 편성을 시험해 보십시오!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  nemesis: {
+    id: 'FACILITY_GUIDE_NEMESIS',
+    order: 12,
+    emotion: 'serious',
+    title: '차원 네메시스 레이드 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '차원의 틈새를 넘어 강림한 초거대 재앙과 맞서는 [차원 네메시스] 월드 레이드입니다. 매일 주어지는 제한된 토벌 횟수 동안 보스의 부위를 타격하여 누적 피해량을 기록하게 됩니다.',
+      '네메시스는 강력한 상태이상 저항력을 지니고 있으므로 순수 화력과 관통력, 그리고 오퍼레이터의 FEVER 궁극기 타이밍이 중요합니다. 누적 기여도에 따라 귀중한 전리품을 획득하십시오!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  },
+  invasion: {
+    id: 'FACILITY_GUIDE_INVASION',
+    order: 13,
+    emotion: 'serious',
+    title: '차원 영지 침공 및 방어전 안내',
+    speaker: '수석 오퍼레이터 일레인',
+    message: [
+      '다른 사령관의 성채 방어선을 공략하거나 아군 거점을 수호하는 [차원 영지 침공전]입니다. 수비 부대 편성과 함께 공격·방어·유틸리티 3계열의 [전술 타워]를 강화해 철통 방어망을 구축하십시오.',
+      '상대 영지 침공에 성공하면 전리품과 침공 코인을 획득할 수 있으며, 성벽에 배치된 아군은 매 턴 성벽 내구도를 수복하며 전선을 유지합니다. 평화 보호막 시간도 전략적으로 관리해 보십시오!'
+    ],
+    allowOverlayClickNext: true,
+    nextButtonLabel: '조언 확인 완료 ▶'
+  }
+};

@@ -1,5 +1,10 @@
 import { TutorialGuideOverlay } from '../components/TutorialGuideOverlay';
-import { TUTORIAL_STEPS } from '../data/tutorialSteps';
+import {
+  TUTORIAL_STEPS,
+  FACILITY_ADVISOR_GUIDES,
+  FacilityGuideKey,
+  isPostEarlyTutorialState,
+} from '../data/tutorialSteps';
 import { useGameManager } from '../hooks/useGameManager';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { QuickFacilityDock } from '../components/territory/QuickFacilityDock';
@@ -5819,7 +5824,12 @@ const BarracksDrawer: React.FC<{
                             {branches.length > 0 && (
                               <button
                                 type="button"
-                                onClick={() => setPreviewClassTarget({ targetHero: hero, classId: branches[0].id })}
+                                onClick={() => {
+                                  setPreviewClassTarget({ targetHero: hero, classId: branches[0].id });
+                                  if ((state.buildings['sanctuary']?.level || 0) >= 1) {
+                                    gm.emit('facilityGuideTrigger', 'sanctuary');
+                                  }
+                                }}
                                 className={`text-[10px] px-2 py-0.5 rounded-lg font-bold flex items-center gap-1 transition-all cursor-pointer ${
                                   canPromoteHero
                                     ? 'bg-gradient-to-r from-[#ffd54f] to-[#ffb300] text-black shadow-[0_0_10px_rgba(255,213,79,0.5)] animate-pulse'
@@ -5838,6 +5848,9 @@ const BarracksDrawer: React.FC<{
                                 onClick={() => {
                                   setSelectedAwakenStat('atk');
                                   setAwakeningTargetHero(hero);
+                                  if ((state.buildings['sanctuary']?.level || 0) >= 1) {
+                                    gm.emit('facilityGuideTrigger', 'sanctuary');
+                                  }
                                 }}
                                 className={`text-[10px] px-2 py-0.5 rounded-lg font-bold flex items-center gap-1 transition-all cursor-pointer ${
                                   canAwakenHero
@@ -15576,6 +15589,16 @@ export const CitadelScreen: React.FC = () => {
     } catch {}
   };
 
+  // ── 튜토리얼 이후 미등장 시설 최초 진입 시 참모(일레인) 브리핑 상태 ──
+  const [activeFacilityGuideKey, setActiveFacilityGuideKey] = useState<FacilityGuideKey | null>(null);
+
+  const handleDismissFacilityGuide = useCallback(() => {
+    if (activeFacilityGuideKey) {
+      gm.markFacilityGuideSeen(activeFacilityGuideKey);
+    }
+    setActiveFacilityGuideKey(null);
+  }, [activeFacilityGuideKey, gm]);
+
   const { lang, dict, tr } = useI18n();
   useCustomAssetVersion();
 
@@ -15583,6 +15606,7 @@ export const CitadelScreen: React.FC = () => {
   useEffect(() => {
     const handleGameReset = () => {
       setTutorialStepId('');
+      setActiveFacilityGuideKey(null);
       try {
         const uid = gm.getCurrentUserId();
         localStorage.removeItem('ark_tutorial_state');
@@ -16337,6 +16361,85 @@ export const CitadelScreen: React.FC = () => {
     ? `🔥 ${Math.floor(state.bonfireWarmthTime / 60)}m${String(state.bonfireWarmthTime % 60).padStart(2, '0')}s`
     : state.bonfireStacks > 0 ? `🔥 ${state.bonfireStacks}/5` : '';
 
+  // ── 튜토리얼 이후 미등장 시설 최초 진입 감지 및 일레인 브리핑 트리거 ──
+  const isPostTutorial = useMemo(() => {
+    return isPostEarlyTutorialState({
+      tutorialStepId,
+      showIntroStory,
+      hasReturnedFromDungeon: state.hasReturnedFromDungeon,
+      unlockedDungeonFloor: state.unlockedDungeonFloor,
+    });
+  }, [tutorialStepId, showIntroStory, state.hasReturnedFromDungeon, state.unlockedDungeonFloor]);
+
+  const enteredFacilityGuideKey = useMemo<FacilityGuideKey | null>(() => {
+    if (showBonfireModal) return 'bonfire';
+    if (showCodexModal || openDrawer === 'codex') return 'codex';
+    if (inspectingBuildingId === 'sanctuary' && (state.buildings['sanctuary']?.level || 0) >= 1) return 'sanctuary';
+    if (openDrawer === 'forge') return 'forge';
+    if (openDrawer === 'storage') return 'storage';
+    if (openDrawer === 'infirmary') return 'infirmary';
+    if (openDrawer === 'alchemy') return 'alchemy';
+    if (openDrawer === 'market') return 'market';
+    if (openDrawer === 'cemetery') return 'cemetery';
+    if (openDrawer === 'arena') {
+      if (arenaGateMode === 'hub') return 'arena_hub';
+      if (arenaGateMode === 'arena') return 'arena_pvp';
+      if (arenaGateMode === 'nemesis') return 'nemesis';
+      if (arenaGateMode === 'invasion') return 'invasion';
+    }
+    return null;
+  }, [showBonfireModal, showCodexModal, inspectingBuildingId, state.buildings, openDrawer, arenaGateMode]);
+
+  useEffect(() => {
+    if (!isPostTutorial || isInDungeonOrBattle || state.currentScreen !== 'citadel' || expeditionReport || offlineReportModal) {
+      return;
+    }
+    if (!enteredFacilityGuideKey) {
+      if (activeFacilityGuideKey && activeFacilityGuideKey !== 'sanctuary') {
+        setActiveFacilityGuideKey(null);
+      }
+      return;
+    }
+    if (gm.hasSeenFacilityGuide(enteredFacilityGuideKey)) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!gm.hasSeenFacilityGuide(enteredFacilityGuideKey)) {
+        setActiveFacilityGuideKey(enteredFacilityGuideKey);
+      }
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [
+    isPostTutorial,
+    isInDungeonOrBattle,
+    state.currentScreen,
+    expeditionReport,
+    offlineReportModal,
+    enteredFacilityGuideKey,
+    activeFacilityGuideKey,
+    gm,
+  ]);
+
+  useEffect(() => {
+    const handleManualGuideTrigger = (key: unknown) => {
+      if (typeof key !== 'string') return;
+      const fKey = key as FacilityGuideKey;
+      if (!FACILITY_ADVISOR_GUIDES[fKey]) return;
+      if (!isPostTutorial || isInDungeonOrBattle || state.currentScreen !== 'citadel') return;
+      if (!gm.hasSeenFacilityGuide(fKey)) {
+        setTimeout(() => {
+          if (!gm.hasSeenFacilityGuide(fKey)) {
+            setActiveFacilityGuideKey(fKey);
+          }
+        }, 180);
+      }
+    };
+    gm.on('facilityGuideTrigger', handleManualGuideTrigger);
+    return () => {
+      gm.off('facilityGuideTrigger', handleManualGuideTrigger);
+    };
+  }, [gm, isPostTutorial, isInDungeonOrBattle, state.currentScreen]);
+
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col md:flex-row relative bg-transparent overflow-hidden">
       {/* 👑 방주 수석 오퍼레이터 일레인의 SRPG식 온보딩 튜토리얼 가이드 (프롤로그 종료 후 및 대기 상태가 아닐 때만 노출) */}
@@ -16346,6 +16449,18 @@ export const CitadelScreen: React.FC = () => {
           isOpen={Boolean(tutorialStepId && !showIntroStory && !tutorialStepId.startsWith('WAITING_') && !isInDungeonOrBattle && state.currentScreen === 'citadel' && !expeditionReport)}
           onAdvanceStep={handleAdvanceTutorial}
           onSkipTutorial={handleSkipTutorial}
+        />
+      )}
+
+      {/* 📋 초반 튜토리얼 이후 미등장 시설 최초 진입 시 참모(일레인) 브리핑 오버레이 */}
+      {!tutorialStepId && activeFacilityGuideKey && FACILITY_ADVISOR_GUIDES[activeFacilityGuideKey] && !showIntroStory && !isInDungeonOrBattle && state.currentScreen === 'citadel' && !expeditionReport && (
+        <TutorialGuideOverlay
+          currentStepId={FACILITY_ADVISOR_GUIDES[activeFacilityGuideKey].id}
+          customStep={FACILITY_ADVISOR_GUIDES[activeFacilityGuideKey]}
+          isFacilityGuide={true}
+          isOpen={true}
+          onAdvanceStep={handleDismissFacilityGuide}
+          onSkipTutorial={handleDismissFacilityGuide}
         />
       )}
 

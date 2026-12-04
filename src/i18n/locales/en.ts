@@ -54,7 +54,7 @@ export const enDictionary: TranslationDictionary = {
     encyclopedia: 'Ark Encyclopedia & Compendium',
     encyclopedia_desc: 'Classes, Monsters, Facilities, Gear, Skills & Systems',
     patch_notes: 'Version & Patch Notes',
-    patch_notes_desc: 'V.1.1.5 (Google Play on PC Wide Layout & Combat Engine Optimization)',
+    patch_notes_desc: 'V.1.1.6 (First-Visit Facility Advisor Briefings & Tier 3 Skill / Battle Safeguards)',
     logout: 'Commander Logout',
     logout_desc: 'Switch account & return to login screen',
     reset_data: 'Reset Game Data (Start Fresh)',

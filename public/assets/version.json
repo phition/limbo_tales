@@ -1,11 +1,11 @@
 {
-  "latestVersion": "1.1.4",
-  "latestVersionCode": 26,
+  "latestVersion": "1.1.6",
+  "latestVersionCode": 36,
   "minVersion": "1.1.0",
   "minVersionCode": 22,
-  "releaseDate": "2026-11-06",
-  "title": "Project: Limbo Tales 정식 업데이트 (V.1.1.4)",
-  "releaseNotes": "• 방주 성채 진입 허브 지하 광장 배경 및 글래스모피즘 UI 전면 적용\n• 차원 게이트 허브 & 영지 침공전 4인 정예 편성 일원화 및 리더 금빛 프레임 연출\n• 성화 10초 시네마틱 루프 영상 교체 및 듀얼 크로스페이드 최적화\n• 미해금 시설 잠금 접근 제어 및 하단 내비게이션 반응형 타이포그래피\n• 오프라인 방치 보상 1시간 최소 조건 최적화\n• 전 장비 공용 에픽 등급 특수 접미사 인챈트 6종 도입",
+  "releaseDate": "2026-12-04",
+  "title": "Project: Limbo Tales 정식 업데이트 (V.1.1.6)",
+  "releaseNotes": "• 초반 튜토리얼 이후 미등장 13종 영지·차원 시설 최초 진입 시 수석 오퍼레이터 일레인의 참모 브리핑 도입\n• 3차 전직 6종 초월 궁극기 및 고유 스킬 태그·콤보 연계·VFX/SFX 정밀 보강\n• 던전 전투 중 백그라운드 전환 시 4중 실시간 세션 동기화 및 긴급 안전 철수 보호망 적용\n• 인게임 전 화면 및 다국어 패치노트 V.1.1.6 버전 일원화",
   "forceUpdate": false,
   "marketUrl": "market://details?id=com.limbo.tales",
   "webUrl": "https://play.google.com/store/apps/details?id=com.limbo.tales"

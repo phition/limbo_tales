@@ -325,6 +325,45 @@ export class GameManager {
   public bestAviciTimeAttackBonus: number = 0; // 9,001~광폭화 보스 타임어택 최고 보너스 점수
   public pgsPurificationQuestsClaimed: string[] = []; // 완료되어 업적 단계가 가산된 정화 에픽 퀘스트 ID 목록
   public pgsAviciTiersClaimed: number = 0; // 업적 단계가 가산된 무간도 진입 계층 단계 (최대 10)
+  public visitedFacilityGuides: Record<string, boolean> = {}; // 튜토리얼 이후 최초 진입 참모 조언을 확인한 시설 목록
+
+  public hasSeenFacilityGuide(facilityKey: string): boolean {
+    if (this.visitedFacilityGuides && this.visitedFacilityGuides[facilityKey]) {
+      return true;
+    }
+    try {
+      const uid = this.getCurrentUserId();
+      const raw = localStorage.getItem(`limbo_facility_guides_seen_${uid}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed[facilityKey]) {
+          this.visitedFacilityGuides[facilityKey] = true;
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  public markFacilityGuideSeen(facilityKey: string): void {
+    if (!facilityKey) return;
+    this.visitedFacilityGuides = {
+      ...(this.visitedFacilityGuides || {}),
+      [facilityKey]: true,
+    };
+    try {
+      const uid = this.getCurrentUserId();
+      const storageKey = `limbo_facility_guides_seen_${uid}`;
+      const existingRaw = localStorage.getItem(storageKey);
+      const existing = existingRaw ? JSON.parse(existingRaw) : {};
+      localStorage.setItem(storageKey, JSON.stringify({
+        ...existing,
+        ...this.visitedFacilityGuides,
+      }));
+    } catch (_) {}
+    this.saveGame();
+    this.emit('update');
+  }
 
   // 👑 마스터 계정 플래그 (차원 앵커 멀티 요소 노출 및 관리자 기능)
   private _isMasterAccount: boolean = false;
@@ -772,6 +811,7 @@ export class GameManager {
     this.codexUnlockedItems = {};
     this.codexUnlockOrder = [];
     this.codexUnlockedTimestamps = {};
+    this.visitedFacilityGuides = {};
     this.restoreAndMergeCodexSafeguard();
 
     this.tavernCandidates = [];
@@ -834,6 +874,8 @@ export class GameManager {
         localStorage.removeItem(`limbo_commander_max_upgraded_v2_guest`);
         localStorage.removeItem(`limbo_intro_story_seen_${uid}`);
         localStorage.removeItem('limbo_intro_story_seen_guest');
+        localStorage.removeItem(`limbo_facility_guides_seen_${uid}`);
+        localStorage.removeItem('limbo_facility_guides_seen_guest');
       } catch (_) {}
 
       // 3. 클라우드 세이브 삭제 (options.cloud가 false가 아니면 기본 삭제)
@@ -2216,6 +2258,7 @@ export class GameManager {
       bonfireAdCharges: this.bonfireAdCharges,
       wagonAdCharges: this.wagonAdCharges,
       hasCatalystCharge: this.hasCatalystCharge,
+      visitedFacilityGuides: { ...(this.visitedFacilityGuides || {}) },
       currentScreen: this.currentScreen,
     };
   }
@@ -13049,6 +13092,7 @@ export class GameManager {
         isMasterAccount: this.isMasterAccount,
         hasChronoCompass: this.hasChronoCompass,
         marketStock: this.marketStock,
+        visitedFacilityGuides: this.visitedFacilityGuides,
         logs: this.logs.slice(-45)
       };
       const raw = JSON.stringify(data);
@@ -13143,6 +13187,7 @@ export class GameManager {
             isMasterAccount: this.isMasterAccount,
             hasChronoCompass: this.hasChronoCompass,
             marketStock: this.marketStock,
+            visitedFacilityGuides: this.visitedFacilityGuides,
             logs: this.logs.slice(-10)
           };
           localStorage.setItem(this.getSaveKey(), JSON.stringify(slimData));
@@ -13800,6 +13845,12 @@ export class GameManager {
     }
     if (parsed.marketStock && typeof parsed.marketStock === 'object') {
       this.marketStock = parsed.marketStock as Record<string, { current: number; restockAt?: number }>;
+    }
+    if (parsed.visitedFacilityGuides && typeof parsed.visitedFacilityGuides === 'object') {
+      this.visitedFacilityGuides = {
+        ...(this.visitedFacilityGuides || {}),
+        ...(parsed.visitedFacilityGuides as Record<string, boolean>),
+      };
     }
     if (parsed.avici9001Timestamp !== undefined) {
       this.avici9001Timestamp = parsed.avici9001Timestamp as number;
@@ -14554,6 +14605,12 @@ export class GameManager {
         }
         if (parsed.marketStock && typeof parsed.marketStock === 'object') {
           this.marketStock = parsed.marketStock as Record<string, { current: number; restockAt?: number }>;
+        }
+        if (parsed.visitedFacilityGuides && typeof parsed.visitedFacilityGuides === 'object') {
+          this.visitedFacilityGuides = {
+            ...(this.visitedFacilityGuides || {}),
+            ...(parsed.visitedFacilityGuides as Record<string, boolean>),
+          };
         }
         this.restoreAndMergeCodexSafeguard(
           parsed.codexUnlockedItems as Record<string, boolean> | undefined,

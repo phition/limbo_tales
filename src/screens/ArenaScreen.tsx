@@ -40,6 +40,12 @@ import { GameDataService, ArenaEdictConfig } from '../services/GameDataService';
 import { gameDialog } from '../services/DialogService';
 import { getSkillMagicSchool, getElementalSubtype, resolveCombatVfxAndSfx } from '../utils/skillComboUtils';
 import { SkillDetailModal } from '../components/SkillDetailModal';
+import { TutorialGuideOverlay } from '../components/TutorialGuideOverlay';
+import {
+  FACILITY_ADVISOR_GUIDES,
+  FacilityGuideKey,
+  isPostEarlyTutorialState,
+} from '../data/tutorialSteps';
 
 const DEFAULT_CLASS_IMAGES: Record<string, string> = {
   aegis_valkyrie: 'assets/portraits/portrait_t2_valkyrie.webp',
@@ -870,6 +876,41 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
   const isInvasionUnlocked = gateLevel >= 6;
 
   const [gateMode, setGateMode] = useState<'hub' | 'arena' | 'nemesis' | 'invasion' | 'factionWar'>('hub');
+  const [standaloneGuideKey, setStandaloneGuideKey] = useState<FacilityGuideKey | null>(null);
+
+  useEffect(() => {
+    if (isDrawer) return;
+    const postTutorial = isPostEarlyTutorialState({
+      hasReturnedFromDungeon: state.hasReturnedFromDungeon,
+      unlockedDungeonFloor: state.unlockedDungeonFloor,
+    });
+    if (!postTutorial) return;
+
+    const targetKey: FacilityGuideKey | null =
+      gateMode === 'hub' ? 'arena_hub'
+      : gateMode === 'arena' ? 'arena_pvp'
+      : gateMode === 'nemesis' ? 'nemesis'
+      : gateMode === 'invasion' ? 'invasion'
+      : null;
+
+    if (!targetKey || gm.hasSeenFacilityGuide(targetKey)) {
+      setStandaloneGuideKey(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!gm.hasSeenFacilityGuide(targetKey)) {
+        setStandaloneGuideKey(targetKey);
+      }
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [isDrawer, gateMode, state.hasReturnedFromDungeon, state.unlockedDungeonFloor, gm]);
+
+  const handleDismissStandaloneGuide = useCallback(() => {
+    if (standaloneGuideKey) {
+      gm.markFacilityGuideSeen(standaloneGuideKey);
+    }
+    setStandaloneGuideKey(null);
+  }, [standaloneGuideKey, gm]);
   const [tab, setTab] = useState<Tab>('match');
   const [opponents, setOpponents] = useState<ArenaOpponent[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -6636,6 +6677,17 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
             );
           })()}
         </Modal>
+      )}
+
+      {!isDrawer && standaloneGuideKey && FACILITY_ADVISOR_GUIDES[standaloneGuideKey] && (
+        <TutorialGuideOverlay
+          currentStepId={FACILITY_ADVISOR_GUIDES[standaloneGuideKey].id}
+          customStep={FACILITY_ADVISOR_GUIDES[standaloneGuideKey]}
+          isFacilityGuide={true}
+          isOpen={true}
+          onAdvanceStep={handleDismissStandaloneGuide}
+          onSkipTutorial={handleDismissStandaloneGuide}
+        />
       )}
 
     </div>

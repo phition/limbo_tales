@@ -41,7 +41,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     onClose();
   };
 
-  const latestVer = remoteInfo.latestVersion || '1.1.3';
+  const latestVer = remoteInfo.latestVersion || '1.1.6';
   const releaseNotes = remoteInfo.releaseNotes || '• 시스템 안정화 및 버그 수정\n• 최적화 및 밸런스 개선';
 
   return (

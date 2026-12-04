@@ -692,7 +692,7 @@ export function exportEncyclopediaToHtml(
     <div class="meta-bar">
       <span>🌐 LANG: ${lang.toUpperCase()}</span>
       <span>📅 ${escapeHtml(generatedDate)}</span>
-      <span>📦 VERSION: 1.1.5</span>
+      <span>📦 VERSION: 1.1.6</span>
     </div>
   </header>
 

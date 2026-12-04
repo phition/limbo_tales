@@ -156,7 +156,10 @@ export const ArkCitadelHubDrawer: React.FC<ArkCitadelHubDrawerProps> = ({
     if (bodyScrollRef.current && activeView !== 'workstations') {
       bodyScrollRef.current.scrollTop = 0;
     }
-  }, [activeView]);
+    if (activeView === 'bonfire') {
+      gm.emit('facilityGuideTrigger', 'bonfire');
+    }
+  }, [activeView, gm]);
 
   // 튜토리얼 스텝 전환 시 해당 전용 뷰 자동 동기화
   useEffect(() => {
