@@ -19219,4 +19219,225 @@ export const LOG_PATTERNS: LogPatternDef[] = [
     en: m => `Per this week's Dimensional Law (${m[1]}), player's [${trEntity(m[2].trim(), 'en')}] was neutralized.`,
     ja: m => `今週の次元律(${m[1]})に従い、味方の【${trEntity(m[2].trim(), 'ja')}】が相殺されました。`
   },
+  // ── v1.1.6+ 3rd-Tier Skill Combat Logs & Status Sources ──
+  {
+    pattern: /^⚡💨\s*\[공허 섬광보\]\s*(.+?)이\(가\)\s*섬광의 일격 후\s*(\d+)턴간\s*회피율\s*\+(\d+)%\s*태세에 돌입했습니다!$/i,
+    en: m => `⚡💨 [Void Flashstep] ${trEntity(m[1].trim(), 'en')} entered an Evasion +${m[3]}% stance for ${m[2]} turns after the flash strike!`,
+    ja: m => `⚡💨 [虚空閃光歩] ${trEntity(m[1].trim(), 'ja')}が閃光の一撃の後、${m[2]}ターンの間回避率 +${m[3]}%態勢に入りました！`
+  },
+  {
+    pattern: /^🩸🔥\s*\[불멸의 진격\]\s*(.+?)의\s*손실 체력 비례로\s*자신의 공격력이 추가로\s*\+(\d+)%\s*폭증했습니다!$/i,
+    en: m => `🩸🔥 [Immortal Advance] ${trEntity(m[1].trim(), 'en')}'s ATK surged by an additional +${m[2]}% proportional to missing HP!`,
+    ja: m => `🩸🔥 [不滅の進撃] ${trEntity(m[1].trim(), 'ja')}の失ったHPに比例して自身の攻撃力がさらに+${m[2]}%爆増しました！`
+  },
+  {
+    pattern: /^🎯👤\s*\[영점 사격\]\s*(\d+)턴간\s*치명 공격력이\s*\+(\d+)%\s*추가 폭증했습니다!$/i,
+    en: m => `🎯👤 [Zero-Point Snipe] Crit DMG surged by an additional +${m[2]}% for ${m[1]} turns!`,
+    ja: m => `🎯👤 [零点射撃] ${m[1]}ターンの間、会心攻撃力がさらに+${m[2]}%爆増しました！`
+  },
+  {
+    pattern: /^(.+?)\s*\((공허 섬광보|광기 폭발|영점 사격)\)$/,
+    en: m => {
+      const tagMap: Record<string, string> = { '공허 섬광보': 'Void Flashstep', '광기 폭발': 'Madness Eruption', '영점 사격': 'Zero-Point Snipe' };
+      return `${trEntity(m[1].trim(), 'en')} (${tagMap[m[2]] || m[2]})`;
+    },
+    ja: m => {
+      const tagMap: Record<string, string> = { '공허 섬광보': '虚空閃光歩', '광기 폭발': '狂気爆発', '영점 사격': '零点射撃' };
+      return `${trEntity(m[1].trim(), 'ja')} (${tagMap[m[2]] || m[2]})`;
+    }
+  },
+  // ── ✨ [신규 서브 의뢰 도착] ──
+  {
+    pattern: /^✨\s*\[신규 서브 의뢰 도착\]\s*10분의 대기 시간이 지나 새로운 의뢰\s*['"](.+?)['"]이\(가\)\s*도착했습니다!$/i,
+    en: m => `✨ [New Sub-Quest Arrived] After the 10-minute cooldown, a new request '${trEntity(m[1].trim(), 'en')}' has arrived!`,
+    ja: m => `✨ [新規サブ依頼到着] 10分の待機時間が過ぎ、新しい依頼「${trEntity(m[1].trim(), 'ja')}」が到着しました！`
+  },
+  {
+    pattern: /^✨\s*\[신규 서브 의뢰 도착\]\s*대기 시간이 지나 새로운 서브 의뢰\s*(\d+)건이 도착했습니다!$/i,
+    en: m => `✨ [New Sub-Quest Arrived] After the cooldown, ${m[1]} new sub-requests have arrived!`,
+    ja: m => `✨ [新規サブ依頼到着] 待機時間が過ぎ、新しいサブ依頼${m[1]}件が到着しました！`
+  },
+  // ── 🎖️ CallsignChangeModal Dynamic Feedback & Confirms ──
+  {
+    pattern: /^✨\s*\[(.+?)\]은\(는\)\s*사용 가능한 콜사인입니다!$/,
+    en: m => `✨ [${m[1]}] is an available callsign!`,
+    ja: m => `✨ [${m[1]}] は使用可能なコールサインです！`
+  },
+  {
+    pattern: /^🎖️\s*지휘관 콜사인이\s*\[(.+?)\]으로 성공적으로 변경되었습니다\.\s*\(1회 변경 완료\)$/,
+    en: m => `🎖️ Commander callsign successfully changed to [${m[1]}]. (1-time change complete)`,
+    ja: m => `🎖️ 指揮官コールサインが[${m[1]}]に正常に変更されました。(1回変更完了)`
+  },
+  // ── 🌌 FactionWarView (Constellation War) Dynamic Alerts & Logs ──
+  {
+    pattern: /^인접 거점\(\[(.+?)\]\s*또는\s*\[(.+?)\]\)\s*중 최소 1곳을 먼저 점령해야 진입할 수 있습니다\.$/,
+    en: m => `You must capture at least one adjacent stronghold ([${trEntity(m[1], 'en')}] or [${trEntity(m[2], 'en')}]) before entering.`,
+    ja: m => `隣接拠点（[${trEntity(m[1], 'ja')}] または [${trEntity(m[2], 'ja')}]）のうち少なくとも1か所を先に占領する必要があります。`
+  },
+  {
+    pattern: /^🔒\s*\[교두보 조건 미달\]\s*\[(.+?)\]\s*거점과 인접한 내곽 주요 거점 1곳을 추가로 확보\(총 2거점 연속 점령\)해야만 왕관 수호 성문에 접근할 수 있습니다!$/,
+    en: m => `🔒 [Bridgehead Requirement Unmet] Capture 1 additional adjacent inner stronghold alongside [${trEntity(m[1], 'en')}] (2 connected strongholds) to access the Crown Guard Gate!`,
+    ja: m => `🔒 [橋頭堡条件未達] [${trEntity(m[1], 'ja')}]拠点と隣接する内郭主要拠点1か所を追加確保（計2拠点連続占領）することで王冠守護城門へ接近できます！`
+  },
+  {
+    pattern: /^⛩️\s*\[(.+?)\]\s*거점으로 이어지는 중간\s*\[PvE 차원 수호 관문\]을 먼저 돌파해 보급선을 개척해야 합니다!$/,
+    en: m => `⛩️ First break through the connecting [PvE Dimensional Guard Gate] to open a supply line to [${trEntity(m[1], 'en')}]!`,
+    ja: m => `⛩️ [${trEntity(m[1], 'ja')}]拠点へ繋がる中間の[PvE次元守護関門]を先に突破して補給路を開拓する必要があります！`
+  },
+  {
+    pattern: /^현재\s*\[(.+?)\]으로 3인 결사대가 진격 중입니다\.\s*\(남은 시간:\s*(\d+)분\s*(\d+)초\)$/,
+    en: m => `Your 3-hero strike team is currently marching toward [${trEntity(m[1], 'en')}]. (Remaining: ${m[2]}m ${m[3]}s)`,
+    ja: m => `現在[${trEntity(m[1], 'ja')}]へ向けて3人決死隊が進撃中です。(残り時間: ${m[2]}分${m[3]}秒)`
+  },
+  {
+    pattern: /^\[(.+?)\]은\(는\)\s*이미 우리 진영이 수호병을 모두 토벌하여 진격로가 열려 있습니다!$/,
+    en: m => `[${trEntity(m[1], 'en')}] has already been cleared of guardians by our faction — the route is open!`,
+    ja: m => `[${trEntity(m[1], 'ja')}]はすでに自陣営が守護兵をすべて討伐し、進撃路が開かれています！`
+  },
+  {
+    pattern: /^🚩\s*\[(.+?)\]님이 3인 결사대를 이끌고\s*\[(.+?)\]을\(를\) 향해 1시간 공성 원정 진격을 개시했습니다!\s*\(작전권 1 소모\)$/,
+    en: m => `🚩 [${m[1]}] launched a 1-hour siege march with the 3-hero strike team toward [${trEntity(m[2], 'en')}]! (1 Siege Token used)`,
+    ja: m => `🚩 [${m[1]}]様が3人決死隊を率いて[${trEntity(m[2], 'ja')}]へ向けた1時間攻城遠征進撃を開始しました！(作戦権1消費)`
+  },
+  {
+    pattern: /^\[(.+?)\]을\(를\) 향해 3인 결사대가 진격을 시작했습니다!\n\n• 소요 시간: 1시간 \(60분\)\n• 작전 완료 시 방주 영지\(Citadel\) 화면에 \[🔴 알림 뱃지\]가 표시됩니다\.$/,
+    en: m => `The 3-hero strike team has begun marching toward [${trEntity(m[1], 'en')}]!\n\n• Duration: 1 hour (60 min)\n• A [🔴 Notification Badge] will appear on the Ark Citadel screen upon completion.`,
+    ja: m => `[${trEntity(m[1], 'ja')}]へ向けて3人決死隊が進撃を開始しました！\n\n• 所要時間: 1時間 (60分)\n• 作戦完了時、方舟城塞(Citadel)画面に[🔴 通知バッジ]が表示されます。`
+  },
+  {
+    pattern: /^\[(.+?)\]은\(는\)\s*이미 우리 진영\((.+?)\)이 점령 중입니다!\s*수비 분대를 주둔시켜 방어를 굳히세요\.$/,
+    en: m => `[${trEntity(m[1], 'en')}] is already held by our faction (${trEntity(m[2], 'en')})! Garrison a defense squad to fortify it.`,
+    ja: m => `[${trEntity(m[1], 'ja')}]はすでに自陣営(${trEntity(m[2], 'ja')})が占領中です！守備分隊を駐屯させて防衛を固めてください。`
+  },
+  {
+    pattern: /^🚩\s*\[(.+?)\]님이 3인 결사대를 이끌고\s*\[(.+?)\]\s*거점을 향해 1시간 공성 원정 진격을 개시했습니다!\s*\(작전권 1 소모\)$/,
+    en: m => `🚩 [${m[1]}] launched a 1-hour siege march with the 3-hero strike team toward stronghold [${trEntity(m[2], 'en')}]! (1 Siege Token used)`,
+    ja: m => `🚩 [${m[1]}]様が3人決死隊を率いて[${trEntity(m[2], 'ja')}]拠点へ向けた1時間攻城遠征進撃を開始しました！(作戦権1消費)`
+  },
+  {
+    pattern: /^\[(.+?)\]을\(를\) 향해 3인 결사대가 진격을 시작했습니다!\n\n• 소요 시간: 1시간 \(60분\)\n• 공성 성공 시 자동으로 거점에 주둔을 시도하며, 주둔 슬롯 부족 또는 패배 시 본진으로 복귀합니다\.\n• 1시간 후 방주 영지\(Citadel\) 화면에 \[🔴 알림 뱃지\]가 표시됩니다\.$/,
+    en: m => `The 3-hero strike team has begun marching toward [${trEntity(m[1], 'en')}]!\n\n• Duration: 1 hour (60 min)\n• On siege victory, the squad attempts to garrison automatically; if slots are full or defeated, they return to HQ.\n• A [🔴 Notification Badge] will appear on the Ark Citadel screen in 1 hour.`,
+    ja: m => `[${trEntity(m[1], 'ja')}]へ向けて3人決死隊が進撃を開始しました！\n\n• 所要時間: 1時間 (60分)\n• 攻城成功時は自動で拠点への駐屯を試み、駐屯枠不足または敗北時は本陣へ帰還します。\n• 1時間後、方舟城塞(Citadel)画面に[🔴 通知バッジ]が表示されます。`
+  },
+  {
+    pattern: /^아직 원정 부대가 목표 지점에 도착하지 않았습니다\.\s*\(남은 시간:\s*(\d+)분\s*(\d+)초\)$/,
+    en: m => `The expedition squad has not yet arrived at the target. (Remaining: ${m[1]}m ${m[2]}s)`,
+    ja: m => `まだ遠征部隊が目標地点に到着していません。(残り時間: ${m[1]}分${m[2]}秒)`
+  },
+  {
+    pattern: /^⛩️✨\s*1시간 원정 완료!\s*\[(.+?)\]님의 3인 결사대가\s*\[(.+?)\]을 완전히 돌파하고 진격로를 확보했습니다!$/,
+    en: m => `⛩️✨ 1-Hour March Complete! [${m[1]}]'s 3-hero strike team broke through [${trEntity(m[2], 'en')}] and secured the advance route!`,
+    ja: m => `⛩️✨ 1時間遠征完了！[${m[1]}]様の3人決死隊が[${trEntity(m[2], 'ja')}]を完全突破し、進撃路を確保しました！`
+  },
+  {
+    pattern: /^⚔️\s*1시간 원정 완료!\s*\[(.+?)\]님의 3인 결사대가\s*\[(.+?)\]\s*수호병에게\s*([\d,]+)\s*피해를 입히고 본진으로 복귀했습니다\.$/,
+    en: m => `⚔️ 1-Hour March Complete! [${m[1]}]'s 3-hero strike team dealt ${m[3]} DMG to [${trEntity(m[2], 'en')}] guardians and returned to HQ.`,
+    ja: m => `⚔️ 1時間遠征完了！[${m[1]}]様の3人決死隊が[${trEntity(m[2], 'ja')}]守護兵に${m[3]}ダメージを与えて本陣へ帰還しました。`
+  },
+  {
+    pattern: /^\[(.+?)\]의 수호병을 완전히 격파하고 진격로를 개방했습니다!\n\n• 획득 보상:\s*🎖️ 성좌의 인장 \+(\d+)$/,
+    en: m => `Completely defeated the guardians of [${trEntity(m[1], 'en')}] and opened the advance route!\n\n• Rewards: 🎖️ Constellation Seal +${m[2]}`,
+    ja: m => `[${trEntity(m[1], 'ja')}]の守護兵を完全撃破し、進撃路を開放しました！\n\n• 獲得報酬: 🎖️ 星座の印章 +${m[2]}`
+  },
+  {
+    pattern: /^수호병에게\s*([\d,]+)\s*피해를 입혔습니다\.\s*관문이 아직 열리지 않아 부대는 본진으로 회군했습니다\.$/,
+    en: m => `Dealt ${m[1]} DMG to the guardians. The gate is not yet breached, so the squad returned to HQ.`,
+    ja: m => `守護兵に${m[1]}ダメージを与えました。関門がまだ開いていないため部隊は本陣へ帰還しました。`
+  },
+  {
+    pattern: /^👑✨\s*1시간 원정 성공!\s*\[(.+?)\]님이\s*\[(.+?)\]\s*거점을 함락시키고\s*(성벽에 주둔했습니다!|본진으로 회군했습니다\.)$/,
+    en: m => `👑✨ 1-Hour March Victory! [${m[1]}] captured [${trEntity(m[2], 'en')}] and ${m[3].includes('성벽') ? 'garrisoned the walls!' : 'returned to HQ.'}`,
+    ja: m => `👑✨ 1時間遠征成功！[${m[1]}]様が[${trEntity(m[2], 'ja')}]拠点を陥落させ、${m[3].includes('성벽') ? '城壁に駐屯しました！' : '本陣へ帰還しました。'}`
+  },
+  {
+    pattern: /^⚔️\s*1시간 원정 완료!\s*\[(.+?)\]님이\s*\[(.+?)\]\s*성벽을 타격하고 본진으로 복귀했습니다\.\s*\(잔여:\s*([\d,]+)\s*HP\)$/,
+    en: m => `⚔️ 1-Hour March Complete! [${m[1]}] struck [${trEntity(m[2], 'en')}] walls and returned to HQ. (Remaining: ${m[3]} HP)`,
+    ja: m => `⚔️ 1時間遠征完了！[${m[1]}]様が[${trEntity(m[2], 'ja')}]城壁を攻撃し本陣へ帰還しました。(残り: ${m[3]} HP)`
+  },
+  {
+    pattern: /^👑\s*\[(.+?)\]\s*거점 함락 성공!$/,
+    en: m => `👑 [${trEntity(m[1], 'en')}] Stronghold Captured!`,
+    ja: m => `👑 [${trEntity(m[1], 'ja')}] 拠点陥落成功！`
+  },
+  {
+    pattern: /^\[(.+?)\]의 깃발이\s*\[(.+?)\]\s*정상에 꽂혔습니다!\n\n• 발동 월드 버프:\s*(.+?)\n• 부대 주둔:\s*(성벽 수비대로 주둔 완료|슬롯 포화로 본진 복귀)\n• 획득 보상:\s*🎖️ 성좌의 인장 \+(\d+)(\n• 👑 아카식 크라운 24시간 수성 카운트다운이 시작되었습니다!)?$/,
+    en: m => `[${trEntity(m[1], 'en')}]'s banner flies atop [${trEntity(m[2], 'en')}]!\n\n• World Buff: ${trEntity(m[3], 'en')}\n• Garrison: ${m[4].includes('주둔 완료') ? 'Garrisoned as Wall Defense' : 'Returned to HQ (Slots Full)'}\n• Rewards: 🎖️ Constellation Seal +${m[5]}${m[6] ? '\n• 👑 Akashic Crown 24-hour defense countdown started!' : ''}`,
+    ja: m => `[${trEntity(m[1], 'ja')}]の旗が[${trEntity(m[2], 'ja')}]の頂上に掲げられました！\n\n• 発動ワールドバフ: ${trEntity(m[3], 'ja')}\n• 部隊駐屯: ${m[4].includes('주둔 완료') ? '城壁守備隊として駐屯完了' : '枠満杯により本陣帰還'}\n• 獲得報酬: 🎖️ 星座の印章 +${m[5]}${m[6] ? '\n• 👑 アカシック・クラウン24時間防衛カウントダウンが開始されました！' : ''}`
+  },
+  {
+    pattern: /^성벽에\s*([\d,]+)\s*피해를 가했습니다\.\s*거점이 아직 함락되지 않아 3인 부대는 본진으로 안전하게 복귀했습니다\.$/,
+    en: m => `Dealt ${m[1]} DMG to the walls. The stronghold remains standing, so your 3-hero squad safely returned to HQ.`,
+    ja: m => `城壁に${m[1]}ダメージを与えました。拠点がまだ陥落していないため、3人部隊は本陣へ安全に帰還しました。`
+  },
+  {
+    pattern: /^\[(.+?)\]\s*교환에 필요한 성좌의 인장이 부족합니다\.\s*\(보유:\s*([\d,]+)\s*\/\s*필요:\s*([\d,]+)\)$/,
+    en: m => `Insufficient Constellation Seals to exchange for [${trEntity(m[1], 'en')}]. (Owned: ${m[2]} / Required: ${m[3]})`,
+    ja: m => `[${trEntity(m[1], 'ja')}]の交換に必要な星座の印章が不足しています。(所持: ${m[2]} / 必要: ${m[3]})`
+  },
+  {
+    pattern: /^\[(.+?)\s+(.+?)\]\s*교환이 완료되었습니다!$/,
+    en: m => `[${m[1]} ${trEntity(m[2], 'en')}] Exchange complete!`,
+    ja: m => `[${m[1]} ${trEntity(m[2], 'ja')}] 交換が完了しました！`
+  },
+  {
+    pattern: /^(.+?)\s*점령$/,
+    en: m => `Held by ${trEntity(m[1], 'en')}`,
+    ja: m => `${trEntity(m[1], 'ja')} 占領`
+  },
+  {
+    pattern: /^🔒\s*\[(.+?)\]\s*가입 조건 미달$/,
+    en: m => `🔒 [${trEntity(m[1], 'en')}] Join Requirements Unmet`,
+    ja: m => `🔒 [${trEntity(m[1], 'ja')}] 加入条件未達`
+  },
+  {
+    pattern: /^📜\s*\[(.+?)\]과\(와\) 정식 차원 결사 계약을 체결했습니다\.\s*\(시즌 중 팩션 변경 불가\)$/,
+    en: m => `📜 Signed an official dimensional pact with [${trEntity(m[1], 'en')}]. (Cannot switch factions during the season)`,
+    ja: m => `📜 [${trEntity(m[1], 'ja')}]と正式な次元結社契約を締結しました。(シーズン中の陣営変更不可)`
+  },
+  {
+    pattern: /^편성 완료 \((\d+)인\)$/,
+    en: m => `Deployed (${m[1]})`,
+    ja: m => `編成完了 (${m[1]}人)`
+  },
+  {
+    pattern: /^아카식 크라운 교두보 활성화!\s*\(연결 거점\s*(\d+)곳\)$/,
+    en: m => `Akashic Crown Bridgehead Active! (${m[1]} connected strongholds)`,
+    ja: m => `アカシック・クラウン橋頭堡有効！(連結拠点 ${m[1]}か所)`
+  },
+  {
+    pattern: /^🎯\s*\[(.+?)\]\s*성좌 사령관이\s*\[(.+?)\]에 총공세 집결 명령\(공방 \+15%\)을 발령했습니다!$/,
+    en: m => `🎯 [${trEntity(m[1], 'en')}] Constellation Commander issued an All-Out Rally Order (ATK/DEF +15%) on [${trEntity(m[2], 'en')}]!`,
+    ja: m => `🎯 [${trEntity(m[1], 'ja')}] 星座司令官が[${trEntity(m[2], 'ja')}]に総攻勢集結命令(攻防+15%)を発令しました！`
+  },
+  {
+    pattern: /^👑\s*\[마스터 권한\]\s*\[(.+?)\]\s*거점이\s*\[(.+?)\]\s*소유로 즉시 전환되었습니다\.$/,
+    en: m => `👑 [Master Authority] Stronghold [${trEntity(m[1], 'en')}] has been immediately transferred to [${trEntity(m[2], 'en')}].`,
+    ja: m => `👑 [マスター権限] [${trEntity(m[1], 'ja')}]拠点が[${trEntity(m[2], 'ja')}]の所有に即時転換されました。`
+  },
+  {
+    pattern: /^⚔️\s*3인 결사대 차출 완료:\s*\[(.+?)\]$/,
+    en: m => `⚔️ 3-Hero Strike Team Dispatched: [${trEntity(m[1], 'en')}]`,
+    ja: m => `⚔️ 3人決死隊選抜完了: [${trEntity(m[1], 'ja')}]`
+  },
+  {
+    pattern: /^(\d+)주차:\s*(배치|진격|결전|시즌 아웃)$/,
+    en: m => {
+      const phaseMap: Record<string, string> = { '배치': 'Deploy', '진격': 'Advance', '결전': 'Showdown', '시즌 아웃': 'Season Out' };
+      return `Week ${m[1]}: ${phaseMap[m[2]] || m[2]}`;
+    },
+    ja: m => {
+      const phaseMap: Record<string, string> = { '배치': '配置', '진격': '進撃', '결전': '決戦', '시즌 아웃': 'シーズン終了' };
+      return `第${m[1]}週: ${phaseMap[m[2]] || m[2]}`;
+    }
+  },
+  {
+    pattern: /^결사대 3인:\s*(.+)$/,
+    en: m => `3-Hero Squad: ${m[1]}`,
+    ja: m => `決死隊3人: ${m[1]}`
+  },
+  {
+    pattern: /^선택된 용병:\s*(\d+)\s*\/\s*(\d+)$/,
+    en: m => `Selected Heroes: ${m[1]} / ${m[2]}`,
+    ja: m => `選択された傭兵: ${m[1]} / ${m[2]}`
+  },
 ];

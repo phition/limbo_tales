@@ -4,6 +4,7 @@ import { ActionButton } from './ActionButton';
 import { FirebaseService, UserProfile, getCallsignWidth, CALLSIGN_MAX_WIDTH } from '../services/FirebaseService';
 import { SoundManager } from '../managers/SoundManager';
 import { useGameManager } from '../hooks/useGameManager';
+import { useI18n } from '../hooks/useI18n';
 
 interface Props {
   open: boolean;
@@ -19,6 +20,7 @@ export const CallsignChangeModal: React.FC<Props> = ({
   onSuccess,
 }) => {
   const { gm } = useGameManager();
+  const { tr } = useI18n();
   const [candidate, setCandidate] = useState('');
   const [isChecking, setIsChecking] = useState(false);
   const [checkStatus, setCheckStatus] = useState<{
@@ -101,7 +103,7 @@ export const CallsignChangeModal: React.FC<Props> = ({
     }
 
     const clean = candidate.trim();
-    if (!window.confirm(`⚠️ [콜사인 최종 확정]\n\n지휘관 호출부호를 [${clean}](으)로 등록하시겠습니까?\n\n※ 지휘관 콜사인은 계정당 단 1회만 변경할 수 있으며 이후에는 다시 수정할 수 없습니다.`)) {
+    if (!window.confirm(tr('⚠️ [콜사인 최종 확정]\n\n지휘관 호출부호를 [{0}](으)로 등록하시겠습니까?\n\n※ 지휘관 콜사인은 계정당 단 1회만 변경할 수 있으며 이후에는 다시 수정할 수 없습니다.', clean))) {
       return;
     }
 
@@ -158,10 +160,10 @@ export const CallsignChangeModal: React.FC<Props> = ({
             <span>지휘관 콜사인 등록 안내</span>
           </div>
           <div className="text-[11px] text-[#8b9bb4] leading-relaxed">
-            방주 사령부에 등록되는 지휘관님의 공식 호출부호(Callsign)입니다.
-            <br />• <strong>단 1회만</strong> 변경할 수 있으며 등록 후 추가 수정이 불가합니다.
-            <br />• 전 서버에서 유일한 고유 명칭이어야 하며, <strong>중복 검증</strong>을 통과해야 합니다.
-            <br />• 한글, 영문, 숫자, 밑줄(_)로 2자 이상, <strong>최대 한글 6자</strong>(영문·숫자 12자)까지 허용됩니다.
+            {tr('방주 사령부에 등록되는 지휘관님의 공식 호출부호(Callsign)입니다.')}
+            <br />{tr('• 단 1회만 변경할 수 있으며 등록 후 추가 수정이 불가합니다.')}
+            <br />{tr('• 전 서버에서 유일한 고유 명칭이어야 하며, 중복 검증을 통과해야 합니다.')}
+            <br />{tr('• 한글, 영문, 숫자, 밑줄(_)로 2자 이상, 최대 한글 6자(영문·숫자 12자)까지 허용됩니다.')}
           </div>
         </div>
 

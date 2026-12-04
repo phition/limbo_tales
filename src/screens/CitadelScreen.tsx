@@ -2322,7 +2322,7 @@ const EquipmentOverlay: React.FC<{
                     style={{ borderColor: '#c56060', borderWidth: '1px', borderStyle: 'solid', color: '#c56060' }}
                     onClick={() => {
                       const price = getSellPrice(activeDetailItem);
-                      if (window.confirm(`[${activeDetailItem.name}]을(를) 골드 🪙 ${price.toLocaleString()} G에 매각하시겠습니까?`)) {
+                      if (window.confirm(tr('[{0}]을(를) 골드 🪙 {1} G에 매각하시겠습니까?', tr(activeDetailItem.name), price.toLocaleString()))) {
                         gm.modifyResource('gold', price);
                         gm.removeEquipmentItem(activeDetailItem.id);
                         SoundManager.getInstance().play('coin');
@@ -4168,9 +4168,7 @@ const TavernDrawer: React.FC<{ onBack: () => void; onNavigateDrawer?: (key: stri
                   {tr('모험가 도착 쿨타임 및 갱신 비용 즉시 초기화')}
                 </p>
                 <p className="text-[#9da3af] leading-relaxed">
-                  {tr('광고를 시청하시면 남은 대기 시간(')}
-                  <span className="text-white font-mono font-bold">{timerText}</span>
-                  {tr(')이 즉시 초기화되며, 새로운 방랑 모험가 후보가 라운지에 즉시 도착합니다.')}
+                  {tr('광고를 시청하시면 남은 대기 시간({0})이 즉시 초기화되며, 새로운 방랑 모험가 후보가 라운지에 즉시 도착합니다.', tr(timerText))}
                 </p>
                 <p className="text-[11px] text-[#dcc496] mt-2 flex items-center gap-1 font-medium">
                   <span>✨</span>
@@ -12659,7 +12657,7 @@ const AlchemyDrawer: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 <span className="text-3xl">📖</span>
                 <span className="font-bold text-white">
                   {selectedHeroObj
-                    ? `[${selectedHeroObj.name}]${tr('은(는) 아직 습득한 마도서 스킬이 없습니다.')}`
+                    ? tr('[{0}]은(는) 아직 습득한 마도서 스킬이 없습니다.', tr(selectedHeroObj.name))
                     : tr('아직 스킬을 습득한 용병이 없습니다.')}
                 </span>
                 <p className="text-[11px] text-[#8b9bb4] max-w-sm leading-relaxed">
@@ -12763,7 +12761,7 @@ const AlchemyDrawer: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               <span className="text-5xl">🔒</span>
               <div className="font-bold text-base text-[#dcc496]">{tr('에테르 공방 Lv.3 필요')}</div>
               <div className="text-xs text-[#8b9bb4] max-w-[280px] leading-relaxed">
-                {tr('고급 마도 인챈트 공방은 에테르 공방을')} <span className="text-[#dcc496] font-bold">Lv.3</span> {tr('이상으로 증축하면 해금됩니다.')}
+                {tr('고급 마도 인챈트 공방은 에테르 공방을 Lv.3 이상으로 증축하면 해금됩니다.')}
                 <br />({tr('현재 공방')}: Lv.{alchemyLv})
               </div>
             </div>
@@ -12796,7 +12794,7 @@ const AlchemyDrawer: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 <div className="p-3 bg-[#10131a] border border-[#b89758]/40 rounded-xl shadow-sm">
                   <div className="text-xs text-[#ffd54f] font-bold">✨ {tr('접두석')}: {res.prefix_stone || 0}{tr('개')} | 🔮 {tr('접미석')}: {res.suffix_stone || 0}{tr('개')}</div>
                   <div className="text-[11px] text-[#dcc496] mt-0.5">⭐ {tr('순수 접두석')}: {res.pure_prefix_stone || 0}{tr('개')} | 🌌 {tr('순수 접미석')}: {res.pure_suffix_stone || 0}{tr('개')}</div>
-                  <div className="text-[10px] text-[#8b9bb4] mt-1">💡 {tr('+3강 이상 접두어 인챈트 / +7강 이상 접미어 인챈트 해금 (인챈트 비용 -')}{discountPct}% {tr('할인)')}</div>
+                  <div className="text-[10px] text-[#8b9bb4] mt-1">💡 {tr('+3강 이상 접두어 인챈트 / +7강 이상 접미어 인챈트 해금 (인챈트 비용 -{0}% 할인)', discountPct)}</div>
                 </div>
 
                 {filteredEnchantInventory.length === 0 ? (
@@ -17316,7 +17314,7 @@ export const CitadelScreen: React.FC = () => {
       <Modal title="⚠️ 게임 초기화" open={resetModal} onClose={() => setResetModal(false)}
         footer={<><ActionButton label="취소" variant="ghost" onClick={() => setResetModal(false)} />
           <ActionButton label="초기화" variant="danger" onClick={async () => {
-            if (!window.confirm('⚠️ [경고: 복구 불가]\n\n정말 모든 게임 데이터를 완전 초기화하시겠습니까?\n\n• 로컬 저장 데이터 영구 삭제\n• Firebase 클라우드 동기화 세이브 영구 삭제\n• 용병단, 장비, 거점 건물, 자원, 던전 진행도 전체 초기화\n\n이 작업은 되돌릴 수 없습니다. 계속 진행하시겠습니까?')) {
+            if (!window.confirm(tr('⚠️ [경고: 복구 불가]\n\n정말 모든 게임 데이터를 완전 초기화하시겠습니까?\n\n• 로컬 저장 데이터 영구 삭제\n• Firebase 클라우드 동기화 세이브 영구 삭제\n• 용병단, 장비, 거점 건물, 자원, 던전 진행도 전체 초기화\n\n이 작업은 되돌릴 수 없습니다. 계속 진행하시겠습니까?'))) {
               return;
             }
             await gm.resetGame();

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom';
 import { useGameManager } from '../hooks/useGameManager';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { useI18n } from '../hooks/useI18n';
 import { SoundManager } from '../managers/SoundManager';
 import { FirebaseService } from '../services/FirebaseService';
 import { gameAlert, gameConfirm } from '../services/DialogService';
@@ -28,6 +29,7 @@ const STORAGE_KEY = 'limbo_faction_war_state_v1';
 export const FactionWarView: React.FC = () => {
   const { gm, state } = useGameManager();
   const isMobile = useIsMobile();
+  const { tr } = useI18n();
 
   const [warState, setWarState] = useState<FactionWarState>(() => {
     try {
@@ -1688,8 +1690,8 @@ export const FactionWarView: React.FC = () => {
             <div className="p-3 rounded-xl bg-[#141b2d] border border-[#ffd54f55] leading-relaxed">
               <div className="font-bold text-[#ffd54f] mb-1">⚠️ 3인 결사대 차출 규칙</div>
               <p className="text-[#cfd8e8] text-[11px]">
-                • 선택된 3명의 용병은 <strong>시즌 동안 차원 성좌 전쟁에 상시 전담</strong>되며, 다른 모든 컨텐츠(던전 탐험, 아레나, 보스 토벌 등)에 출전할 수 없습니다.<br />
-                • 정확히 3명을 선택하여 차출 등록을 완료하십시오.
+                {tr('• 선택된 3명의 용병은 시즌 동안 차원 성좌 전쟁에 상시 전담되며, 다른 모든 컨텐츠(던전 탐험, 아레나, 보스 토벌 등)에 출전할 수 없습니다.')}<br />
+                {tr('• 정확히 3명을 선택하여 차출 등록을 완료하십시오.')}
               </p>
             </div>
 
@@ -1804,23 +1806,23 @@ export const FactionWarView: React.FC = () => {
             <div className="p-3 rounded-xl bg-[#141b2d] border border-[#ffd54f44]">
               <div className="font-bold text-[#ffd54f] mb-1">1. 출진 3갈래 관문 난이도 차등 전략</div>
               <div>
-                • <strong>중앙 직할 관문 (10시·2시·6시)</strong>: 타 진영의 방해 없이 안전하게 전면 거점을 독점 확보할 수 있으나, <strong>고난도 PvE 수호 거신(★★★)</strong>이 배치되어 있습니다.<br />
-                • <strong>좌·우익 주변부 관문 (12시·4시·8시)</strong>: <strong>저난도 PvE(★☆☆)</strong>로 구성되어 빠르게 돌파해 선점할 수 있으나, 인접 진영과 즉각적인 거점 쟁탈전이 벌어집니다.
+                {tr('• 중앙 직할 관문 (10시·2시·6시): 타 진영의 방해 없이 안전하게 전면 거점을 독점 확보할 수 있으나, 고난도 PvE 수호 거신(★★★)이 배치되어 있습니다.')}<br />
+                {tr('• 좌·우익 주변부 관문 (12시·4시·8시): 저난도 PvE(★☆☆)로 구성되어 빠르게 돌파해 선점할 수 있으나, 인접 진영과 즉각적인 거점 쟁탈전이 벌어집니다.')}
               </div>
             </div>
 
             <div className="p-3 rounded-xl bg-[#2a121d] border border-[#ff174466]">
               <div className="font-bold text-[#ff8a80] mb-1">2. [👑 아카식 크라운 코어] 인접 2거점 교두보 법칙</div>
               <div>
-                • 내곽 거점 1곳만 점령한 상태에서는 정중앙 아카식 크라운 코어로 진입할 수 없습니다.<br />
-                • 반드시 <strong>인접한 내곽 주요 거점 1곳을 추가로 확보(총 2개 이상의 연결된 내곽 거점 동시 점령)</strong>해야만 진홍빛 결전선과 왕관 수호 성문이 개방됩니다!
+                {tr('• 내곽 거점 1곳만 점령한 상태에서는 정중앙 아카식 크라운 코어로 진입할 수 없습니다.')}<br />
+                {tr('• 반드시 인접한 내곽 주요 거점 1곳을 추가로 확보(총 2개 이상의 연결된 내곽 거점 동시 점령)해야만 진홍빛 결전선과 왕관 수호 성문이 개방됩니다!')}
               </div>
             </div>
 
             <div className="p-3 rounded-xl bg-[#10221c] border border-[#38ef7d55]">
               <div className="font-bold text-[#38ef7d] mb-1">3. 실시간 진영 월드 버프 & 성좌 보호석</div>
               <div>
-                • 점령한 거점에 따라 <strong>자원 생산량 +25%, 병기창 단조 할인 -10%, 장비 각성 성공률 +2%p 가산</strong> 등 강력한 월드 버프가 실시간 적용됩니다.
+                {tr('• 점령한 거점에 따라 자원 생산량 +25%, 병기창 단조 할인 -10%, 장비 각성 성공률 +2%p 가산 등 강력한 월드 버프가 실시간 적용됩니다.')}
               </div>
             </div>
           </div>

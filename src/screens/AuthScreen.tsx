@@ -965,13 +965,13 @@ export const AuthScreen: React.FC<Props> = ({ onLoginSuccess }) => {
             <div className="min-w-0 flex-1">
               <div className="font-bold text-white text-sm">이미 존재하는 이메일입니다</div>
               <div className="text-[11px] text-[#cbd5e1] mt-0.5 break-all">
-                <strong className="text-[#ffd54f]">{email}</strong> 지휘관 계정이 이미 존재합니다.
+                {tr('{0} 지휘관 계정이 이미 존재합니다.', email)}
               </div>
             </div>
           </div>
           <p className="text-[#94a3b8] text-[11px]">
-            회원가입 대신 <strong className="text-[#fcd34d]">지휘관 로그인 화면으로 자동 전환</strong>되었습니다.<br />
-            보안 암호문을 입력하여 방주 성채로 입장해 주세요.
+            {tr('회원가입 대신 지휘관 로그인 화면으로 자동 전환되었습니다.')}<br />
+            {tr('보안 암호문을 입력하여 방주 성채로 입장해 주세요.')}
           </p>
         </div>
       </Modal>
@@ -1022,9 +1022,9 @@ export const AuthScreen: React.FC<Props> = ({ onLoginSuccess }) => {
           )}
 
           <p className="text-[#94a3b8] text-[11px] leading-relaxed">
-            이전에 방랑자(게스트)로 탐험하셨던 원정대 진행 기록이 발견되었습니다.<br />
-            <strong className="text-[#34d399]">[계정 연결하기]</strong>를 선택하시면 현재 진행도를 새 지휘관 계정으로 이어받아 안전하게 클라우드에 영구 보존합니다.<br />
-            <strong className="text-[#94a3b8]">[거절 (신규 시작)]</strong>을 선택하시면 이전 기록을 연결하지 않고 완전히 새로운 거점에서 모험을 시작합니다.
+            {tr('이전에 방랑자(게스트)로 탐험하셨던 원정대 진행 기록이 발견되었습니다.')}<br />
+            {tr('[계정 연결하기]를 선택하시면 현재 진행도를 새 지휘관 계정으로 이어받아 안전하게 클라우드에 영구 보존합니다.')}<br />
+            {tr('[거절 (신규 시작)]을 선택하시면 이전 기록을 연결하지 않고 완전히 새로운 거점에서 모험을 시작합니다.')}
           </p>
         </div>
       </Modal>

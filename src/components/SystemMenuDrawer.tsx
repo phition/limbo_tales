@@ -829,7 +829,7 @@ export const SystemMenuDrawer: React.FC<Props> = ({ open, onClose, onOpenGuide, 
               size="sm"
               disabled={isResetting}
               onClick={async () => {
-                if (!window.confirm('⚠️ [경고: 복구 불가]\n\n정말 모든 게임 데이터를 완전 초기화하시겠습니까?\n\n• 로컬 저장 데이터 영구 삭제\n• Firebase 클라우드 동기화 세이브 영구 삭제\n• 용병단, 장비, 거점 건물, 자원, 던전 진행도 전체 초기화\n\n이 작업은 되돌릴 수 없습니다. 계속 진행하시겠습니까?')) {
+                if (!window.confirm(tr('⚠️ [경고: 복구 불가]\n\n정말 모든 게임 데이터를 완전 초기화하시겠습니까?\n\n• 로컬 저장 데이터 영구 삭제\n• Firebase 클라우드 동기화 세이브 영구 삭제\n• 용병단, 장비, 거점 건물, 자원, 던전 진행도 전체 초기화\n\n이 작업은 되돌릴 수 없습니다. 계속 진행하시겠습니까?'))) {
                   return;
                 }
                 setIsResetting(true);
@@ -851,7 +851,7 @@ export const SystemMenuDrawer: React.FC<Props> = ({ open, onClose, onOpenGuide, 
             <div className="flex flex-col gap-1">
               <span className="font-bold text-sm text-[#ef5350]">전체 초기화 주의사항</span>
               <p className="text-[11px] text-[#cfd8dc] leading-relaxed">
-                현재 지휘관 계정의 모든 게임 진행 데이터가 <strong>완전히 삭제</strong>되며 게임을 처음부터 다시 시작합니다.
+                {tr('현재 지휘관 계정의 모든 게임 진행 데이터가 완전히 삭제되며 게임을 처음부터 다시 시작합니다.')}
               </p>
             </div>
           </div>
