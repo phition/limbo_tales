@@ -1407,7 +1407,7 @@ export const CustomDataStudioModal: React.FC<Props> = ({ open, onClose }) => {
                     <button
                       type="button"
                       onClick={() => {
-                        GameManager.getInstance().restoreNemesisHealth(true);
+                        GameManager.getInstance().restoreNemesisHealth(true, false, true);
                         SoundManager.getInstance().play('heal');
                         alert('💚 네메시스의 인게임 체력 및 모든 부위(머리/몸통/꼬리)가 100% 완전 복구되었습니다!');
                       }}

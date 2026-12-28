@@ -87,7 +87,7 @@ export const GameIcon: React.FC<GameIconProps> = ({
   if (!customSrc && icon) customSrc = service.getIconOverride(icon);
   if (!customSrc && targetKey) customSrc = service.getIconOverride(targetKey);
   if (!customSrc && meta && !targetKey?.startsWith('forge_t') && !targetKey?.startsWith('boss_uniq_')) {
-    const foundEntry = Object.entries(ICON_MAP).find(([_, m]) => m === meta || m.src === meta.src);
+    const foundEntry = Object.entries(ICON_MAP).find(([_, m]) => m === meta || (!!meta.src && m.src === meta.src));
     if (foundEntry) {
       customSrc = service.getIconOverride(foundEntry[0]);
     }

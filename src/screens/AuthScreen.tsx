@@ -182,6 +182,7 @@ export const AuthScreen: React.FC<Props> = ({ onLoginSuccess }) => {
       gm.clearForLogout();
       gm.setCurrentUser(newUid);
       gm.applyCloudProgress(guestLinkTarget.data);
+      gm.finishAccountLoad(true);
       gm.saveGame();
       await gm.saveToCloud().catch(() => {});
       try {
@@ -214,6 +215,7 @@ export const AuthScreen: React.FC<Props> = ({ onLoginSuccess }) => {
       gm.clearForLogout();
       gm.setCurrentUser(newUid);
       gm.initDefaultData();
+      gm.finishAccountLoad(true);
       gm.saveGame();
       await gm.saveToCloud().catch(() => {});
       try {

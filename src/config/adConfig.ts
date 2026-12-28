@@ -23,8 +23,9 @@ export const AD_CONFIG = {
   TEST_APP_ID: 'ca-app-pub-3940256099942544~3347511713',
 } as const;
 
-// 런타임 오버라이드 플래그 (기본값: true - 실제 라이브 광고 송출 모드)
-let runtimeRealAdsOverride: boolean | null = true;
+// 런타임 오버라이드 플래그 (null: VITE_ENABLE_REAL_ADS 값을 따름, 미설정 시 실제 광고).
+// 개발 서버에서는 실제 광고 단위로 요청하지 않도록 테스트 광고 사용
+let runtimeRealAdsOverride: boolean | null = import.meta.env.DEV ? false : null;
 
 /**
  * 실제 광고 송출 모드가 활성화되어 있는지 여부를 확인합니다.

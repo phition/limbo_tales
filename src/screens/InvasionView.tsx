@@ -222,9 +222,11 @@ export const InvasionView: React.FC = () => {
   // 타겟 목록 로드
   const loadTargets = useCallback(async () => {
     setIsLoadingTargets(true);
-    const list = await gm.getInvasionTargets();
-    setTargets(list);
-    setIsLoadingTargets(false);
+    try {
+      setTargets(await gm.getInvasionTargets());
+    } finally {
+      setIsLoadingTargets(false);
+    }
   }, [gm]);
 
   useEffect(() => {

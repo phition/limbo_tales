@@ -71,11 +71,10 @@ export const NemesisQuickSquadModal: React.FC<Props> = ({
     return allHeroes
       .filter(h => {
         if (filterClass !== 'all') {
-          const cls = CHARACTER_CLASSES[h.classId];
-          const archetype = cls?.role || cls?.archetype || '';
-          if (filterClass === 'warrior' && !h.classId.includes('warrior') && !h.classId.includes('knight') && !h.classId.includes('paladin') && !archetype.includes('tank')) return false;
-          if (filterClass === 'mage' && !h.classId.includes('mage') && !h.classId.includes('priest') && !h.classId.includes('cleric') && !archetype.includes('magic')) return false;
-          if (filterClass === 'rogue' && !h.classId.includes('rogue') && !h.classId.includes('assassin') && !h.classId.includes('archer') && !h.classId.includes('hunter')) return false;
+          const role = CHARACTER_CLASSES[h.classId]?.role;
+          if (filterClass === 'warrior' && role !== 'tank' && role !== 'berserker') return false;
+          if (filterClass === 'mage' && role !== 'dealer_mag' && role !== 'healer') return false;
+          if (filterClass === 'rogue' && role !== 'dealer_phy' && role !== 'gunner') return false;
         }
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();

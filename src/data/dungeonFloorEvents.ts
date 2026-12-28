@@ -549,7 +549,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
             const nextD = Math.min(maxDanger, danger + 30);
             setDanger(nextD);
             gm.dungeonDangerLevel = nextD;
-            gm.party.forEach(h => { h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.92)); });
+            gm.party.forEach(h => { if (h.currentHp > 0) h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.92)); });
             const isPrefix = Math.random() < 0.5;
             const stoneKey = isPrefix ? 'pure_prefix_stone' : 'pure_suffix_stone';
             const stoneName = isPrefix ? '순수한 접두석' : '순수한 접미석';
@@ -644,7 +644,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
             gm.addToDungeonInventory('gold', '골드', '🪙', 120);
             gm.addToDungeonInventory('ether', '에테르', '✨', 50);
             gm.addToDungeonInventory('iron', '철광석', '⚙️', 10);
-            gm.party.forEach(h => { h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.90)); });
+            gm.party.forEach(h => { if (h.currentHp > 0) h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.90)); });
             const q1 = gm.quests.find(q => q.id === 'Q_SCENARIO_01');
             if (q1 && q1.status === 'active' && q1.objectives[0]?.isCompleted) {
               gm.updateQuestObjective('Q_SCENARIO_01', 1, 1);
@@ -885,6 +885,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
             setDanger(nextD);
             gm.dungeonDangerLevel = nextD;
             gm.party.forEach(h => {
+              if (h.currentHp <= 0) return; // 쓰러진 대원은 제외
               h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.80));
             });
             gm.addExpeditionBuff({
@@ -1082,6 +1083,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
               buffs: { maxHpBonus: 1.10 }
             });
             gm.party.forEach(h => {
+              if (h.currentHp <= 0) return; // 쓰러진 대원은 제외
               h.currentHp = Math.min(h.maxHp, h.currentHp + Math.floor(h.maxHp * 0.20));
             });
             const q4 = gm.quests.find(q => q.id === 'Q_SCENARIO_04');
@@ -1275,6 +1277,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
             setDanger(nextD);
             gm.dungeonDangerLevel = nextD;
             gm.party.forEach(h => {
+              if (h.currentHp <= 0) return; // 쓰러진 대원은 제외
               h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.90));
             });
             gm.addExpeditionBuff({
@@ -1702,7 +1705,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
             const dropWeapon = gm.generateForgeEquipmentDrop(8);
             gm.addToDungeonInventory(dropWeapon.id, dropWeapon.name, dropWeapon.icon, 1, dropWeapon, undefined, 'equipment');
             gm.addToDungeonInventory('iron', '철광석', '⚙️', 25);
-            gm.party.forEach(h => { h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.88)); });
+            gm.party.forEach(h => { if (h.currentHp > 0) h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.88)); });
             const q1 = gm.quests.find(q => q.id === 'Q_SCENARIO_01');
             if (q1 && q1.status === 'active' && q1.objectives[1]?.isCompleted) {
               gm.updateQuestObjective('Q_SCENARIO_01', 2, 1);
@@ -2034,7 +2037,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
             const nextD = Math.min(maxDanger, danger + 40);
             setDanger(nextD);
             gm.dungeonDangerLevel = nextD;
-            gm.party.forEach(h => { h.currentHp = Math.max(1, h.currentHp - 100); });
+            gm.party.forEach(h => { if (h.currentHp > 0) h.currentHp = Math.max(1, h.currentHp - 100); });
             gm.addToDungeonInventory('boss_seal_floor_10', '심연 군주의 마핵 파편', '🖤', 1);
             gm.addExpeditionBuff({
               id: 'expedition_boss_seal_10',
@@ -2384,6 +2387,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
               buffs: { maxHpBonus: 1.20 }
             });
             gm.party.forEach(h => {
+              if (h.currentHp <= 0) return; // 쓰러진 대원은 제외
               h.currentHp = h.maxHp;
               h.currentMp = h.maxMp;
             });
@@ -2430,6 +2434,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
           action: () => {
             SoundManager.getInstance().play('buff');
             gm.party.forEach(h => {
+              if (h.currentHp <= 0) return; // 쓰러진 대원은 제외
               h.currentHp = Math.max(1, Math.min(h.currentHp, Math.floor(h.maxHp * 0.8)));
             });
             gm.addExpeditionBuff({
@@ -2441,8 +2446,8 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
               conditionText: '이번 원정 동안',
               buffs: {
                 maxHpBonus: 0.80,
-                critRateBonus: 0.25,
-                defPenetrationBonus: 0.30
+                critRateBonus: 25,
+                defPenetrationBonus: 30
               }
             });
             gm.addLog('🩸 [사경의 제물] 원혼들에게 생명력을 바쳐 보스의 방어선을 무너뜨리는 붕괴 인을 획득했습니다! (파티원 최대 HP -20%, 치명타율 +25%, 방어 관통 30%)', 'reward');
@@ -2480,6 +2485,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
             setDanger(nextD);
             gm.dungeonDangerLevel = nextD;
             gm.party.forEach(h => {
+              if (h.currentHp <= 0) return; // 쓰러진 대원은 제외
               h.currentHp = Math.min(h.maxHp, Math.floor(h.currentHp + h.maxHp * 0.5));
               h.currentMp = Math.min(h.maxMp, Math.floor(h.currentMp + h.maxMp * 0.5));
             });
@@ -2717,7 +2723,7 @@ export const FLOOR_UNIQUE_EVENTS: FloorEventDefinition[] = [
                 description: '치명타율 +25%, 치명타 피해 +25%, 행운 -50',
                 conditionText: '이번 원정 동안',
                 buffs: {
-                  critRateBonus: 0.25,
+                  critRateBonus: 25,
                   critDmgBonus: 0.25,
                   luckBonus: -50
                 }

@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
-import { AdMob } from '@capacitor-community/admob';
+import { AdMob, RewardAdPluginEvents } from '@capacitor-community/admob';
+import type { PluginListenerHandle } from '@capacitor/core';
 import { GameManager } from '../managers/GameManager';
 import { SoundManager } from '../managers/SoundManager';
 import { getActiveRewardedAdUnitId, isRealAdsEnabled, setRealAdsEnabled, AD_CONFIG } from '../config/adConfig';
@@ -49,6 +50,7 @@ export class GoogleAdService {
   private timerId: ReturnType<typeof setInterval> | null = null;
   private resolveCurrentAd: ((result: { success: boolean; rewarded: boolean }) => void) | null = null;
   private isNativeAdMobInitialized = false;
+  private isNativeAdInFlight = false;
 
   private constructor() {
     this.initAdMobServices();
@@ -138,6 +140,30 @@ export class GoogleAdService {
   }
 
   /**
+   * 네이티브 보상형 광고 재생. 플러그인은 보상을 받았을 때만 응답하므로,
+   * 중간에 닫은 경우는 닫힘 이벤트로 판정 (그렇지 않으면 버튼이 계속 로딩 상태로 남음)
+   */
+  private async playNativeRewardedAd(): Promise<boolean> {
+    const handles: PluginListenerHandle[] = [];
+    let rewarded = false;
+    try {
+      return await new Promise<boolean>((resolve, reject) => {
+        const setup = async () => {
+          handles.push(await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => { rewarded = true; }));
+          // 닫힘 이벤트가 보상 이벤트보다 먼저 오는 기기를 고려해 잠시 기다린 뒤 판정
+          handles.push(await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => { setTimeout(() => resolve(rewarded), 400); }));
+          handles.push(await AdMob.addListener(RewardAdPluginEvents.FailedToShow, (err) => reject(err)));
+          await AdMob.showRewardVideoAd();
+          rewarded = true;
+        };
+        setup().catch(reject);
+      });
+    } finally {
+      handles.forEach(h => { h.remove().catch(() => {}); });
+    }
+  }
+
+  /**
    * 🎬 Google 보상형 동영상 광고 재생 요청
    * - Capacitor 네이티브 모바일 앱: 실제/테스트 AdMob Rewarded Video 표시
    * - 웹 브라우저 / 네이티브 오류 시: 반응형 내장 인터랙티브 모달로 자동 폴백
@@ -145,7 +171,7 @@ export class GoogleAdService {
    * @returns 보상 지급 여부
    */
   public async showRewardedAd(options: AdRequestOptions): Promise<{ success: boolean; rewarded: boolean }> {
-    if (this.currentState.isOpen) {
+    if (this.currentState.isOpen || this.isNativeAdInFlight) {
       console.warn('[GoogleAdService] 이미 다른 광고가 재생 중입니다.');
       return { success: false, rewarded: false };
     }
@@ -155,6 +181,7 @@ export class GoogleAdService {
 
     // 1) Capacitor 네이티브 모바일 환경인 경우 Native AdMob 직접 시도
     if (Capacitor.isNativePlatform()) {
+      this.isNativeAdInFlight = true;
       try {
         if (!this.isNativeAdMobInitialized) {
           await this.initAdMobServices();
@@ -167,8 +194,11 @@ export class GoogleAdService {
         });
 
         // 보상형 광고 재생
-        const rewardItem = await AdMob.showRewardVideoAd();
-        console.log('[GoogleAdService] Native AdMob 보상 수령 완료:', rewardItem);
+        const rewarded = await this.playNativeRewardedAd();
+        if (!rewarded) {
+          console.log('[GoogleAdService] 광고를 끝까지 보지 않고 닫아 보상을 지급하지 않습니다.');
+          return { success: true, rewarded: false };
+        }
 
         // 보상 효과음 및 촉매 슬롯 자동 개방 번들 혜택 (전리품 2배 광고는 촉매 개방 제외)
         try {
@@ -187,6 +217,8 @@ export class GoogleAdService {
       } catch (nativeErr) {
         console.warn('[GoogleAdService] Native AdMob 로드/표시 실패 (인벤토리 없음 or 시뮬레이터) -> 내장 반응형 플레이어로 안전 폴백:', nativeErr);
         // 네이티브 실패 시 아래 내장 웹 인터랙티브 모달로 원활히 폴백 진행
+      } finally {
+        this.isNativeAdInFlight = false;
       }
     }
 

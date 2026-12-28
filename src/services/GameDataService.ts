@@ -7,7 +7,8 @@ import { ALL_SKILL_BOOKS } from '../data/skillBooks';
 import { INITIAL_HEROES_CONFIG } from '../data/mercenaries';
 import { NEMESIS_BOSS_CONFIG, NemesisBossConfig } from '../data/nemesis';
 import { MonsterData, EquipmentItem, BuildingState, BuildingId, Quest, CharacterClass, Mercenary, Skill, GameResources } from '../types/game';
-import { ref, get, set, onValue, Unsubscribe } from 'firebase/database';
+import { ref, set, onValue, Unsubscribe } from 'firebase/database';
+import { getWithTimeout } from '../utils/firebaseRead';
 import { db, auth } from './firebaseConfig';
 import { FirebaseService } from './FirebaseService';
 import { getIdbItem, setIdbItem, removeIdbItem, IDB_STORES } from '../utils/idbStorage';
@@ -788,7 +789,7 @@ export class GameDataService {
     let anyUpdated = false;
     try {
       const dataRef = ref(db, 'game_data');
-      const snapshot = await get(dataRef);
+      const snapshot = await getWithTimeout(dataRef);
 
       if (snapshot.exists()) {
         const remoteData = snapshot.val();
@@ -801,7 +802,7 @@ export class GameDataService {
     // 🔮 차원 칙령 전용 노드 즉시 조회 (/arena_edict)
     try {
       const edictRef = ref(db, 'arena_edict');
-      const edictSnap = await get(edictRef);
+      const edictSnap = await getWithTimeout(edictRef);
       if (edictSnap.exists()) {
         const edictData = edictSnap.val();
         if (edictData && typeof edictData === 'object') {
@@ -837,6 +838,9 @@ export class GameDataService {
     cloudSynced: boolean;
     message: string;
   }> {
+    if (!FirebaseService.getInstance().isMasterUser()) {
+      return { success: false, localSaved: false, cloudSynced: false, message: '관리자 계정만 배포할 수 있습니다.' };
+    }
     if (packageData) {
       this.applyCustomPackage(packageData, true);
     }
@@ -959,6 +963,9 @@ export class GameDataService {
   }> {
     const now = Date.now();
     const fb = FirebaseService.getInstance();
+    if (!fb.isMasterUser()) {
+      return { success: false, localSaved: false, cloudSynced: false, message: '관리자 계정만 배포할 수 있습니다.' };
+    }
     const currentUser = fb.getCurrentUser() || (typeof auth !== 'undefined' ? auth.currentUser : null);
     const userIdentifier = currentUser ? (currentUser.email || currentUser.uid) : 'master_admin';
 

@@ -137,6 +137,38 @@ const evaluateSaveProgress = (data: Record<string, unknown> | null): number => {
   return score;
 };
 
+/** 아직 진행이 없는 초기 상태의 세이브인지 (던전 미진입, 완료 퀘스트 없음) */
+const isFreshSave = (data: Record<string, unknown> | null): boolean => {
+  if (!data) return true;
+  const quests = (data.quests as Array<{ status?: string }>) || [];
+  return !data.hasEnteredDungeon
+    && Number(data.unlockedDungeonFloor || 1) <= 1
+    && !quests.some(q => q?.status === 'completed');
+};
+
+const getSaveTime = (data: Record<string, unknown> | null): number =>
+  Number(data?.lastSavedAt || data?.lastTickTimestamp || 0);
+
+/**
+ * 로컬과 클라우드 중 사용할 세이브 결정: 더 최근에 저장된 쪽을 사용.
+ * 진행도 점수는 재화 사용이나 대원 전사로도 내려가므로 시각을 알 수 없을 때만 비교.
+ * 단, 최신 쪽이 초기 상태이고 반대쪽에 진행 기록이 있으면 기록이 있는 쪽을 보존.
+ */
+const pickSave = (local: Record<string, unknown>, cloud: Record<string, unknown>, uid: string): 'local' | 'cloud' => {
+  const localFresh = isFreshSave(local);
+  const cloudFresh = isFreshSave(cloud);
+  if (localFresh !== cloudFresh) return localFresh ? 'cloud' : 'local';
+  const localTime = getSaveTime(local);
+  const cloudTime = getSaveTime(cloud);
+  if (!localTime || !cloudTime) {
+    return evaluateSaveProgress(cloud) > evaluateSaveProgress(local) ? 'cloud' : 'local';
+  }
+  // 클라우드 저장본을 이 기기가 올렸다면 로컬이 같거나 더 최신
+  if (cloudTime === Number(localStorage.getItem(`limbo_cloud_uploaded_at_${uid}`) || 0)) return 'local';
+  // 로컬 저장 직후 클라우드에 올리므로 몇 초 차이는 같은 저장으로 간주
+  return cloudTime > localTime + 5000 ? 'cloud' : 'local';
+};
+
 export const App: React.FC = () => {
   const { state, gm } = useGameManager();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -269,6 +301,8 @@ export const App: React.FC = () => {
           if (!hasLocal) {
             gm.initDefaultData();
           }
+          gm.finishAccountLoad(false);
+          checkPendingBackgroundTimeout(gm);
           gm.emit('resourcesChanged');
           return true;
         }
@@ -276,13 +310,61 @@ export const App: React.FC = () => {
       });
     }, 3000);
 
+    // ☁️ 클라우드 확인에 실패한 채 시작했을 때, 연결이 돌아오면 다시 확인한 뒤 업로드를 허용
+    let cloudRetryTimer: ReturnType<typeof setInterval> | null = null;
+    const stopCloudRetry = () => {
+      if (cloudRetryTimer) clearInterval(cloudRetryTimer);
+      cloudRetryTimer = null;
+    };
+    const startCloudRetry = (uid: string, baseLocal: Record<string, unknown> | null) => {
+      stopCloudRetry();
+      let busy = false;
+      cloudRetryTimer = setInterval(async () => {
+        if (busy) return;
+        if (gm.getCurrentUserId() !== uid) {
+          stopCloudRetry();
+          return;
+        }
+        busy = true;
+        try {
+          const cloud = await fb.loadProgress();
+          if (gm.getCurrentUserId() !== uid || !cloudRetryTimer) return;
+          if (cloud && (!baseLocal || pickSave(baseLocal, cloud, uid) === 'cloud')) {
+            // 전투 중에 데이터가 바뀌지 않도록 성채에 있을 때만 적용
+            if (gm.currentScreen !== 'citadel') return;
+            stopCloudRetry();
+            const current = localStorage.getItem(gm.getSaveKey());
+            if (current) localStorage.setItem(`${gm.getSaveKey()}_backup`, current);
+            gm.applyCloudProgress(cloud);
+            gm.finishAccountLoad(true);
+            gm.saveGame();
+            gm.addLog('☁️ 연결이 복구되어 클라우드에 저장된 더 최근의 방주 기록을 불러왔습니다.', 'system', 'citadel');
+          } else {
+            stopCloudRetry();
+            gm.finishAccountLoad(true);
+            gm.saveToCloud();
+          }
+        } catch (_) {
+          // 아직 연결되지 않음 -> 다음 주기에 다시 시도
+        } finally {
+          busy = false;
+        }
+      }, 20000);
+    };
+
     const unsubscribe = fb.onAuthChange(async (user, profile) => {
       clearTimeout(safetyTimer);
+      stopCloudRetry();
       if (user) {
         setIsVerifyingCommander(true);
         localStorage.setItem('limbo_has_session', 'true');
         setCurrentUser(user);
         setUserProfile(profile);
+
+        // 3. 게스트 데이터 승계는 오직 [최초 게스트 플레이 후 첫 회원가입 전환] 시에만 허용 (로그아웃 후 다른 계정 로그인 시 혼합 원천 차단)
+        // 계정 상태를 초기화하기 전에 먼저 읽어 둠
+        const wasExplicitlyLoggedOut = localStorage.getItem('auth_explicitly_logged_out') === 'true';
+        const guestRaw = !wasExplicitlyLoggedOut ? (localStorage.getItem('limbo_save_v1_guest') || localStorage.getItem(gm.getSaveKeyForUid('guest'))) : null;
 
         // 🛡️ 이전 계정 잔여 메모리 및 비동기 저장 타이머 완전 초기화
         gm.cancelPendingCloudSave();
@@ -309,10 +391,9 @@ export const App: React.FC = () => {
           console.warn('⚠️ [세이브 동기화] 클라우드 데이터 로드 통신 실패 (네트워크 장애 등):', e);
           cloudLoadFailed = true;
         }
+        if (gm.getCurrentUserId() !== user.uid) return; // 확인하는 동안 계정이 바뀜
 
-        // 3. 게스트 데이터 승계는 오직 [최초 게스트 플레이 후 첫 회원가입 전환] 시에만 허용 (로그아웃 후 다른 계정 로그인 시 혼합 원천 차단)
-        const wasExplicitlyLoggedOut = localStorage.getItem('auth_explicitly_logged_out') === 'true';
-        const guestRaw = !wasExplicitlyLoggedOut ? (localStorage.getItem('limbo_save_v1_guest') || localStorage.getItem(gm.getSaveKeyForUid('guest'))) : null;
+        let offerPendingGuestSave = false;
         let guestData: Record<string, unknown> | null = null;
         if (guestRaw) {
           try {
@@ -324,19 +405,22 @@ export const App: React.FC = () => {
         const cloudScore = evaluateSaveProgress(cloudData);
         const guestScore = evaluateSaveProgress(guestData);
 
-        const localTime = Number(localData?.lastSavedAt || localData?.lastTickTimestamp || 0);
-        const cloudTime = Number((cloudData?.lastSavedAt as number) || (cloudData?.lastTickTimestamp as number) || 0);
+        const localTime = getSaveTime(localData);
+        const cloudTime = getSaveTime(cloudData);
 
         console.log(`📊 [세이브 정밀 비교] 계정: ${user.email || user.uid}`);
         console.log(`  - 로컬 진행도: ${localScore}점 (시간: ${localTime ? new Date(localTime).toLocaleTimeString() : '없음'})`);
         console.log(`  - 클라우드 진행도: ${cloudScore}점 (시간: ${cloudTime ? new Date(cloudTime).toLocaleTimeString() : '없음'})`);
         console.log(`  - 게스트 진행도: ${guestScore}점`);
 
+        // 이 시점부터 로컬 저장 허용. 클라우드 업로드는 클라우드 내용을 확인한 경우에만 허용
+        gm.finishAccountLoad(!cloudLoadFailed);
         if (cloudLoadFailed) {
+          startCloudRetry(user.uid, localData);
           if (localData) {
             console.log('💾 [세이브 동기화] 네트워크 장애 발생 -> 로컬 캐시 데이터 적용 (클라우드 덮어쓰기 방지)');
             gm.loadGame();
-          } else if (guestData && guestScore > 14000) {
+          } else if (guestData && !isFreshSave(guestData)) {
             console.log('💾 [세이브 동기화] 클라우드 응답 지연 -> 로컬 게스트 진행 데이터를 우선 적용합니다.');
             gm.applyCloudProgress(guestData);
             gm.saveGame();
@@ -349,7 +433,7 @@ export const App: React.FC = () => {
             }
           }
         } else if (cloudData && localData) {
-          // 양쪽 모두 데이터가 존재할 때: 진행도 가치(evaluateSaveProgress 점수) 우선 비교 -> 더 많이 진행된 쪽으로 웹/모바일 완전 통일
+          // 양쪽 모두 데이터가 존재할 때: 더 최근에 저장된 쪽을 적용 (판정 기준은 pickSave 참고)
           const mergeCloudNonDestructiveIntoLocal = () => {
             gm.restoreAndMergeCodexSafeguard(
               cloudData.codexUnlockedItems as any,
@@ -388,24 +472,17 @@ export const App: React.FC = () => {
             }
           };
 
-          if (cloudScore > localScore) {
-            console.log(`☁️ [세이브 동기화] 클라우드 진행도(${cloudScore}점)가 로컬(${localScore}점)보다 높으므로 더 많이 진행된 클라우드 데이터로 통합 적용합니다.`);
+          if (pickSave(localData, cloudData, user.uid) === 'cloud') {
+            console.log('☁️ [세이브 동기화] 클라우드 저장이 더 최근이므로 클라우드 데이터를 적용합니다.');
             gm.loadGame();
             gm.applyCloudProgress(cloudData);
-            gm.saveGame();
-          } else if (localScore > cloudScore) {
-            console.log(`💾 [세이브 동기화] 로컬 진행도(${localScore}점)가 클라우드(${cloudScore}점)보다 높으므로 더 많이 진행된 로컬 데이터로 통합 적용 및 클라우드 업로드합니다.`);
-            gm.loadGame();
-            mergeCloudNonDestructiveIntoLocal();
-            gm.saveGame();
-            gm.saveToCloud();
-          } else if (cloudTime >= localTime) {
-            console.log(`☁️ [세이브 동기화] 진행도 가치가 ${localScore}점으로 대등하므로 최신 타임스탬프인 클라우드 데이터를 적용합니다.`);
-            gm.loadGame();
-            gm.applyCloudProgress(cloudData);
+            // 다른 기기에서 이어서 진행한 기록이므로 이 기기에 남은 전투 화면은 사용하지 않음
+            gm.currentScreen = 'citadel';
+            gm.currentMonsters = [];
+            gm.clearDungeonSession();
             gm.saveGame();
           } else {
-            console.log(`💾 [세이브 동기화] 진행도 가치가 ${localScore}점으로 대등하므로 최신 타임스탬프인 로컬 데이터를 적용하고 클라우드에 동기화합니다.`);
+            console.log('💾 [세이브 동기화] 로컬 저장이 최신이므로 로컬 데이터를 적용하고 클라우드에 동기화합니다.');
             gm.loadGame();
             mergeCloudNonDestructiveIntoLocal();
             gm.saveGame();
@@ -419,11 +496,12 @@ export const App: React.FC = () => {
           console.log('💾 [세이브 동기화] 로컬 데이터 복원 및 클라우드 업로드');
           gm.loadGame();
           gm.saveToCloud();
-        } else if (guestData && guestScore > 14000) {
+        } else if (guestData && !isFreshSave(guestData)) {
           // 🚀 신규 계정 첫 로그인인데 이전 게스트 세이브가 존재하는 경우 -> 1회 자동 승계 후 게스트 세이브 소거
           console.log(`🚀 [게스트 데이터 마이그레이션] 이전 게스트 진행 데이터(점수: ${guestScore})를 새 지휘관 계정(${user.uid})으로 1회 승계합니다.`);
           gm.clearForLogout();
           gm.setCurrentUser(user.uid);
+          gm.finishAccountLoad(true);
           gm.applyCloudProgress(guestData);
           gm.saveGame();
           gm.saveToCloud();
@@ -440,9 +518,10 @@ export const App: React.FC = () => {
             gm.initDefaultData();
             gm.saveGame();
             gm.saveToCloud();
+            offerPendingGuestSave = !fb.isAnonymousUser();
           }
         }
-        if (!Capacitor.isNativePlatform()) {
+        if (import.meta.env.DEV) {
           // 전역 콘솔 수동 복구 및 업그레이드 함수 바인딩 (PC 개발/테스트 전용)
           (window as any).__setupFloor3 = () => {
             console.log('✨ [수동 복원 트리거] 3층 상태로 전환합니다.');
@@ -463,6 +542,33 @@ export const App: React.FC = () => {
           setIsVerifyingCommander(false);
           setAuthChecked(true);
         }, 500);
+
+        // 📜 게스트로 플레이한 뒤 로그아웃하고 새 계정을 만든 경우: 보관해 둔 게스트 기록을 이어받을지 확인
+        if (offerPendingGuestSave) {
+          let pending: Record<string, unknown> | null = null;
+          try {
+            pending = JSON.parse(localStorage.getItem('limbo_pending_guest_save') || 'null');
+          } catch (_) {}
+          if (pending && !isFreshSave(pending)) {
+            const pendingSave = pending;
+            setTimeout(async () => {
+              const ok = await gameConfirm({
+                title: '게스트 기록 이어받기',
+                message: `이 기기에 게스트로 플레이한 기록이 있습니다. (심연 ${Number(pendingSave.unlockedDungeonFloor || 1)}층)\n새 계정으로 이어받을까요?`,
+                icon: '📜',
+                confirmText: '이어받기',
+                cancelText: '새로 시작',
+              });
+              if (!ok || gm.getCurrentUserId() !== user.uid) return;
+              gm.applyCloudProgress(pendingSave);
+              gm.saveGame();
+              gm.saveToCloud();
+              localStorage.removeItem('limbo_pending_guest_save');
+              localStorage.removeItem('limbo_pending_guest_uid');
+              gm.addLog('[원정대 인계 완료] 이전 게스트로 탐험하던 방주 기록이 지휘관 계정에 안전하게 귀속되었습니다!', 'reward');
+            }, 1500);
+          }
+        }
       } else {
         localStorage.removeItem('limbo_has_session');
         setCurrentUser(null);
@@ -474,8 +580,7 @@ export const App: React.FC = () => {
         gm.cancelPendingCloudSave();
         gm.clearForLogout();
         gm.setCurrentUser('guest');
-        checkPendingBackgroundTimeout(gm);
-        if (!Capacitor.isNativePlatform()) {
+        if (import.meta.env.DEV) {
           (window as any).__applyCommanderMaxUpgrade = () => {
             console.log('👑 [수동 복원 트리거] 지휘관 최고 전력 상태로 전환합니다.');
             gm.applyCommanderMaxUpgrade();
@@ -491,6 +596,7 @@ export const App: React.FC = () => {
 
     return () => {
       clearTimeout(safetyTimer);
+      stopCloudRetry();
       unsubscribe();
     };
   }, [gm]);
@@ -562,9 +668,8 @@ export const App: React.FC = () => {
 
   // 📱 모바일 네이티브 브릿지 (상태바, 세로 고정, 뒤로가기 버튼) 초기화 및 백그라운드 초과 복구
   useEffect(() => {
-    initNativeBridge(requestGameExit);
-    checkPendingBackgroundTimeout(gm);
-  }, [gm, requestGameExit]);
+    initNativeBridge(requestGameExit); // 중단된 던전 세션 복원은 계정 데이터를 불러온 뒤에 수행
+  }, [requestGameExit]);
 
   useEffect(() => {
     const unregister = registerBackButtonHandler(async () => {
