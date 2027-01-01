@@ -54,7 +54,7 @@ export const koDictionary: TranslationDictionary = {
     encyclopedia: '방주 백과사전 & 종합 도감',
     encyclopedia_desc: '직업·몬스터·시설·장비·스킬·시스템 검색',
     patch_notes: '버전 & 패치노트',
-    patch_notes_desc: 'V.1.1.6 (미등장 시설 최초 진입 참모 브리핑 & 초월기·전투 보존 강화)',
+    patch_notes_desc: 'V.1.1.7 (영지 침공전 전술 타워 마스터리·포탑 작전모드·성벽 코어 모듈 대개편)',
     logout: '지휘관 로그아웃',
     logout_desc: '계정 전환 및 로그인 화면 복귀',
     reset_data: '게임 데이터 초기화 (처음부터 시작)',

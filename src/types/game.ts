@@ -835,6 +835,26 @@ export interface NemesisState {
 }
 
 // ─── 🏰 차원 영지 침공 (Dimensional Estate Invasion) 타입 ────────────────────
+export type BarrierModuleId =
+  | 'thorn_reflect'
+  | 'aether_overcharge'
+  | 'phase_cloak'
+  | 'nano_matrix'
+  | 'overload_nova';
+
+export type LeftTurretMode = 'focus_bombard' | 'slow_field' | 'balanced';
+export type RightTurretMode = 'barrier_regen' | 'sanctuary_heal' | 'fortress_guard';
+
+export interface BarrierModuleProgress {
+  unlocked: boolean;
+  level: 1 | 2 | 3;
+}
+
+export interface EquippedBarrierModule {
+  id: BarrierModuleId;
+  level: 1 | 2 | 3;
+}
+
 export interface InvasionTarget {
   id: string;
   name: string;
@@ -850,6 +870,9 @@ export interface InvasionTarget {
   guildName?: string;
   avatarIcon?: string;
   tacticalTower?: TacticalTowerState; // 🗼 상대 영지 방어 전술 타워 상태
+  leftTurretMode?: LeftTurretMode; // 🗼 좌측 포탑 작전 모드
+  rightTurretMode?: RightTurretMode; // 🗼 우측 포탑 작전 모드
+  barrierModule?: EquippedBarrierModule | null; // 🔮 장착 성벽 코어 모듈
   isBot?: boolean; // 🤖 봇 영지 여부 플래그 (true면 봇, false면 실제 유저)
   defenseConcept?: string; // 🎯 영지 수비 방어 컨셉 (예: '철벽 방어', '화력 포격', '결빙 교란' 등)
 }
@@ -898,8 +921,9 @@ export interface DefenseDeck {
   rightTurretHeroId?: string; // 🗼 우측 전술 타워 탑승 사수 용병 ID (전술 스킬 버프)
   operatorHeroId: string; // 📡 수성 오퍼레이터 1인 영웅 ID
   mainHeroIds?: string[]; // 하위 호환용 (3인 ID 목록)
-  leftTurretMode?: 'focus_bombard' | 'slow_field' | 'balanced'; // 좌측 타워 작전 모드 (자동포격/중력감속/균형)
-  rightTurretMode?: 'barrier_regen' | 'sanctuary_heal' | 'fortress_guard'; // 우측 타워 작전 모드 (보호막수복/성역치유/철벽수호)
+  leftTurretMode?: LeftTurretMode; // 좌측 타워 작전 모드 (자동포격/중력감속/균형)
+  rightTurretMode?: RightTurretMode; // 우측 타워 작전 모드 (보호막수복/성역치유/철벽수호)
+  barrierModuleId?: BarrierModuleId | null; // 🔮 장착 성벽 코어 모듈 ID
 }
 
 export interface InvasionState {
@@ -917,6 +941,7 @@ export interface InvasionState {
   totalPlundered: Partial<GameResources>; // 누적 약탈 자원 총계
   lastScoutedAt: number;
   tacticalTower?: TacticalTowerState; // 🛡️ 방어 전술 타워 테크 트리
+  barrierModules?: Partial<Record<BarrierModuleId, BarrierModuleProgress>>; // 🔮 성벽 코어 모듈 해금 및 강화 상태
 }
 
 export interface EventCardOption {

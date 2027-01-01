@@ -1,8 +1,8 @@
 import os
 import sys
-import cv2
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 DIRS = [
     os.path.join('public', 'assets', 'portraits'),
@@ -16,37 +16,32 @@ def process_and_save_portrait(src_path, output_filename):
         print(f"[ERR] File not found: {src_path}")
         return False
 
-    img_bgr = cv2.imread(src_path)
-    if img_bgr is None:
-        print(f"[ERR] Failed to load: {src_path}")
+    try:
+        with Image.open(src_path) as pil_src:
+            img_rgb_u8 = np.array(pil_src.convert('RGB'), dtype=np.uint8)
+    except Exception as e:
+        print(f"[ERR] Failed to load: {src_path} ({e})")
         return False
 
-    h, w = img_bgr.shape[:2]
-    mask = np.zeros((h+2, w+2), np.uint8)
-    flags = 4 | cv2.FLOODFILL_FIXED_RANGE | (255 << 8)
-    diff = (15, 15, 15)
-
-    # Floodfill from borders
-    for x in range(0, w, 2):
-        if np.all(img_bgr[0, x] >= 235) and mask[1, x+1] == 0:
-            cv2.floodFill(img_bgr, mask, (x, 0), (0, 0, 0), diff, diff, flags)
-        if np.all(img_bgr[h-1, x] >= 235) and mask[h, x+1] == 0:
-            cv2.floodFill(img_bgr, mask, (x, h-1), (0, 0, 0), diff, diff, flags)
-    for y in range(0, h, 2):
-        if np.all(img_bgr[y, 0] >= 235) and mask[y+1, 1] == 0:
-            cv2.floodFill(img_bgr, mask, (0, y), (0, 0, 0), diff, diff, flags)
-        if np.all(img_bgr[y, w-1] >= 235) and mask[y+1, w] == 0:
-            cv2.floodFill(img_bgr, mask, (w-1, y), (0, 0, 0), diff, diff, flags)
-
-    bg_mask = (mask[1:-1, 1:-1] == 255).astype(np.uint8)
+    # Border-connected white background mask using 4-connectivity
+    white_candidates = np.all(img_rgb_u8 >= 238, axis=2)
+    labeled, _ = ndimage.label(white_candidates)
+    border_labels = np.unique(np.concatenate([
+        labeled[0, :], labeled[-1, :], labeled[:, 0], labeled[:, -1]
+    ]))
+    border_labels = border_labels[border_labels != 0]
+    bg_mask = np.isin(labeled, border_labels).astype(np.uint8)
     char_mask = ((1 - bg_mask) * 255).astype(np.uint8)
 
-    # Anti-alias mask
-    char_mask_smooth = cv2.GaussianBlur(char_mask, (3, 3), 0.8)
+    # Anti-alias mask identically to GaussianBlur((3, 3), 0.8)
+    char_mask_smooth = np.clip(
+        ndimage.gaussian_filter(char_mask.astype(np.float32), sigma=0.8, truncate=1.5),
+        0, 255
+    ).astype(np.uint8)
 
     # Vectorized color unmatting
     alpha = char_mask_smooth.astype(np.float32) / 255.0
-    img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB).astype(np.float32)
+    img_rgb = img_rgb_u8.astype(np.float32)
     alpha_clamped = np.clip(alpha, 1e-4, 1.0)[:, :, None]
     unmatted = (img_rgb - 255.0 * (1.0 - alpha[:, :, None])) / alpha_clamped
     unmatted = np.clip(unmatted, 0, 255).astype(np.uint8)

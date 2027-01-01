@@ -16,6 +16,14 @@ import { useI18n } from '../hooks/useI18n';
 import { GoogleAdService } from '../services/GoogleAdService';
 import { formatDuration } from '../utils/timeUtils';
 import { CustomAssetService } from '../services/CustomAssetService';
+import {
+  evaluateTowerSynergies,
+  BRANCH_MASTERY_DEFS,
+  CROSS_SYNERGY_DEFS,
+  BARRIER_MODULES,
+  LEFT_TURRET_MODES,
+  RIGHT_TURRET_MODES,
+} from '../data/invasionSystems';
 
 type InvasionTab = 'scout' | 'defense' | 'tower';
 
@@ -43,8 +51,8 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     name: '고출력 화력 증폭 (공업)',
     icon: '💥',
     desc: '좌측 화력 포탑의 공격 코어를 증폭하여 포탑 기본 공격력 및 포격 위력을 대폭 향상시킵니다.',
-    effectText: (lv) => `좌측 포탑 화력 +${lv * 15}% (포탑 기본 ATK +${lv * 20})`,
-    nextEffectText: (lv) => `좌측 포탑 화력 +${(lv + 1) * 15}% (포탑 기본 ATK +${(lv + 1) * 20})`,
+    effectText: (lv) => `좌측 포탑 화력 +${lv * 18}% (포탑 기본 ATK +${lv * 24})`,
+    nextEffectText: (lv) => `좌측 포탑 화력 +${(lv + 1) * 18}% (포탑 기본 ATK +${(lv + 1) * 24})`,
   },
   {
     branch: 'attack',
@@ -54,9 +62,9 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     tier: 2,
     name: '작열 고열탄 (화상)',
     icon: '🔥',
-    desc: '좌측 화력 포탑 포격 시 대상에게 작열 화상(Burn)을 부여합니다. 대상의 방어력이 50% 분쇄되고 매 턴 대상 최대 HP 8%의 화염 지속 피해를 입힙니다.',
-    effectText: (lv) => `포격 시 ${lv * 20}% 확률로 2턴간 화상 부여 (방어력 -50%, 턴당 최대 HP 8% 화염 피해)`,
-    nextEffectText: (lv) => `포격 시 ${(lv + 1) * 20}% 확률로 2턴간 화상 부여 (방어력 -50%, 턴당 최대 HP 8% 화염 피해)`,
+    desc: '좌측 화력 포탑 포격 시 대상에게 작열 화상(Burn)을 부여합니다. 대상의 방어력이 60% 분쇄되고 매 턴 대상 최대 HP 10%의 화염 지속 피해를 입힙니다.',
+    effectText: (lv) => `포격 시 ${Math.min(100, lv * 22)}% 확률로 2턴간 화상 부여 (방어력 -60%, 턴당 최대 HP 10% 화염 피해)`,
+    nextEffectText: (lv) => `포격 시 ${Math.min(100, (lv + 1) * 22)}% 확률로 2턴간 화상 부여 (방어력 -60%, 턴당 최대 HP 10% 화염 피해)`,
   },
   {
     branch: 'attack',
@@ -66,9 +74,9 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     tier: 3,
     name: '맹독 부식탄 (중독)',
     icon: '🧪',
-    desc: '좌측 화력 포탑 탄두에 치명적인 신경 맹독을 코팅하여 대상에게 맹독(Poison)을 부여합니다. 매 턴 대상 최대 HP 14%의 치명적 맹독 피해를 입힙니다.',
-    effectText: (lv) => `포격 시 ${lv * 20}% 확률로 3턴간 맹독 부여 (턴당 대상 최대 HP 14% 치명적 독 피해)`,
-    nextEffectText: (lv) => `포격 시 ${(lv + 1) * 20}% 확률로 3턴간 맹독 부여 (턴당 대상 최대 HP 14% 치명적 독 피해)`,
+    desc: '좌측 화력 포탑 탄두에 치명적인 신경 맹독을 코팅하여 대상에게 맹독(Poison)을 부여합니다. 매 턴 대상 최대 HP 18%의 치명적 맹독 피해를 입힙니다.',
+    effectText: (lv) => `포격 시 ${Math.min(100, lv * 24)}% 확률로 3턴간 맹독 부여 (턴당 대상 최대 HP 18% 치명적 독 피해)`,
+    nextEffectText: (lv) => `포격 시 ${Math.min(100, (lv + 1) * 24)}% 확률로 3턴간 맹독 부여 (턴당 대상 최대 HP 18% 치명적 독 피해)`,
   },
   // 🛡️ 방어 전술 (우측 전술 지원 포탑 특화: 성벽 회복, 기절, 결빙)
   {
@@ -80,8 +88,8 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     name: '나노 결계 복원 (성벽 회복)',
     icon: '💚',
     desc: '우측 전술 포탑의 나노 복구 장치를 증폭하여 차원 보호막 및 포탑의 회복량을 대폭 향상시키고 매 턴 재생합니다.',
-    effectText: (lv) => `성벽 및 포탑 수복량 +${lv * 20}% (매 턴 차원 보호막 기본 재생 +${lv * 150} HP)`,
-    nextEffectText: (lv) => `성벽 및 포탑 수복량 +${(lv + 1) * 20}% (매 턴 차원 보호막 기본 재생 +${(lv + 1) * 150} HP)`,
+    effectText: (lv) => `성벽 및 포탑 수복량 +${lv * 24}% (매 턴 차원 보호막 기본 재생 +${lv * 180} HP)`,
+    nextEffectText: (lv) => `성벽 및 포탑 수복량 +${(lv + 1) * 24}% (매 턴 차원 보호막 기본 재생 +${(lv + 1) * 180} HP)`,
   },
   {
     branch: 'defense',
@@ -92,8 +100,8 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     name: '충격 전자기파 (기절)',
     icon: '⚡',
     desc: '우측 전술 포탑이 위상 간섭 방출 시 침입자를 1턴간 완전히 행동 불가로 만드는 기절(Stun) 상태이상을 유발합니다.',
-    effectText: (lv) => `전술 지원 발동 시 ${lv * 16}% 확률로 침입자 1인 기절 (1턴간 행동 불가)`,
-    nextEffectText: (lv) => `전술 지원 발동 시 ${(lv + 1) * 16}% 확률로 침입자 1인 기절 (1턴간 행동 불가)`,
+    effectText: (lv) => `전술 지원 발동 시 ${Math.min(100, lv * 20)}% 확률로 침입자 1인 기절 (1턴간 행동 불가)`,
+    nextEffectText: (lv) => `전술 지원 발동 시 ${Math.min(100, (lv + 1) * 20)}% 확률로 침입자 1인 기절 (1턴간 행동 불가)`,
   },
   {
     branch: 'defense',
@@ -103,9 +111,9 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     tier: 3,
     name: '극저온 동결 역장 (결빙)',
     icon: '❄️',
-    desc: '우측 전술 포탑이 절대영도 냉각 펄스를 투사하여 침입자들을 냉각(Freeze) 상태이상에 빠뜨려 행동 불가 및 턴당 4% 동상 피해를 입힙니다. (방어력 +40%)',
-    effectText: (lv) => `전술 지원 시 ${lv * 18}% 확률로 냉각 부여 (행동 불가, 방어력 +40%, 턴당 최대 HP 4% 동상 피해)`,
-    nextEffectText: (lv) => `전술 지원 시 ${(lv + 1) * 18}% 확률로 냉각 부여 (행동 불가, 방어력 +40%, 턴당 최대 HP 4% 동상 피해)`,
+    desc: '우측 전술 포탑이 절대영도 냉각 펄스를 투사하여 침입자들을 냉각(Freeze) 상태이상에 빠뜨려 행동 불가 및 턴당 5% 동상 피해를 입힙니다. (방어력 +40%)',
+    effectText: (lv) => `전술 지원 시 ${Math.min(100, lv * 20)}% 확률로 냉각 부여 (행동 불가, 방어력 +40%, 턴당 최대 HP 5% 동상 피해)`,
+    nextEffectText: (lv) => `전술 지원 시 ${Math.min(100, (lv + 1) * 20)}% 확률로 냉각 부여 (행동 불가, 방어력 +40%, 턴당 최대 HP 5% 동상 피해)`,
   },
   // ⚡ 유틸 전술 (속도 % 감소, 마나 소모량 % 증가, 행운 % 감소)
   {
@@ -117,8 +125,8 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     name: '중력 감속 왜곡장 (속도 감소)',
     icon: '⏳',
     desc: '전장 전체에 차원 중력 왜곡장을 형성하여 침입자(적군) 전체의 속도(SPD)를 비율(%)로 지속 감속시킵니다.',
-    effectText: (lv) => `침입자 전원 속도(SPD) -${lv * 5}% 감소`,
-    nextEffectText: (lv) => `침입자 전원 속도(SPD) -${(lv + 1) * 5}% 감소`,
+    effectText: (lv) => `침입자 전원 속도(SPD) -${lv * 6}% 감소`,
+    nextEffectText: (lv) => `침입자 전원 속도(SPD) -${(lv + 1) * 6}% 감소`,
   },
   {
     branch: 'utility',
@@ -129,8 +137,8 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     name: '에테르 교란 균열 (마나 증가)',
     icon: '🔮',
     desc: '차원의 에테르 흐름을 교란하여 침입자가 스킬을 발동할 때 소모되는 마나(MP)를 비율(%)로 추가 증가시킵니다.',
-    effectText: (lv) => `침입자 스킬 MP 소모량 +${lv * 15}% 증가`,
-    nextEffectText: (lv) => `침입자 스킬 MP 소모량 +${(lv + 1) * 15}% 증가`,
+    effectText: (lv) => `침입자 스킬 MP 소모량 +${lv * 19}% 증가`,
+    nextEffectText: (lv) => `침입자 스킬 MP 소모량 +${(lv + 1) * 19}% 증가`,
   },
   {
     branch: 'utility',
@@ -141,8 +149,8 @@ const TECH_DEFINITIONS: TechDefinition[] = [
     name: '불운의 위상 저주 (행운 감소)',
     icon: '🌫️',
     desc: '침입자 부대를 에워싸는 위상 저주를 투사하여 침입자 전체의 치명타 및 회피 판정 행운(LUCK)을 비율(%)로 대폭 감소시킵니다.',
-    effectText: (lv) => `침입자 전원 행운(LUCK) -${lv * 10}% 감소`,
-    nextEffectText: (lv) => `침입자 전원 행운(LUCK) -${(lv + 1) * 10}% 감소`,
+    effectText: (lv) => `침입자 전원 행운(LUCK) -${lv * 13}% 감소`,
+    nextEffectText: (lv) => `침입자 전원 행운(LUCK) -${(lv + 1) * 13}% 감소`,
   },
 ];
 
@@ -156,8 +164,9 @@ export const InvasionView: React.FC = () => {
   const [targets, setTargets] = useState<InvasionTarget[]>([]);
   const [isLoadingTargets, setIsLoadingTargets] = useState(false);
 
-  // ── 🎯 상대 상세 정찰 모달 상태 ──
+  // ── 🎯 상대 상세 정찰 모달 상태 & 위상 은폐 스캔 기록 ──
   const [inspectTarget, setInspectTarget] = useState<InvasionTarget | null>(null);
+  const [scannedTargetIds, setScannedTargetIds] = useState<string[]>([]);
 
   // ── 🗼 전술 타워 테크 상세 연구 모달 상태 ──
   const [selectedTech, setSelectedTech] = useState<TechDefinition | null>(null);
@@ -702,6 +711,11 @@ export const InvasionView: React.FC = () => {
               const branchName = branchTechs[0]?.branchName || '';
               const branchIcon = branchTechs[0]?.branchIcon || '';
               const accentColor = branchTechs[0]?.accentColor || '#c8aa6e';
+              const branchSum =
+                (tacticalTower[branch]?.tier1 || 0) +
+                (tacticalTower[branch]?.tier2 || 0) +
+                (tacticalTower[branch]?.tier3 || 0);
+              const branchMasteries = BRANCH_MASTERY_DEFS.filter((m) => m.branch === branch);
 
               return (
                 <div
@@ -723,12 +737,46 @@ export const InvasionView: React.FC = () => {
                       </h3>
                     </div>
                     <span className="text-[10px] font-mono text-[#8b9bb4]">
-                      Lv.
-                      {(tacticalTower[branch]?.tier1 || 0) +
-                        (tacticalTower[branch]?.tier2 || 0) +
-                        (tacticalTower[branch]?.tier3 || 0)}{' '}
-                      / 15
+                      Lv.{branchSum} / 15
                     </span>
+                  </div>
+
+                  {/* 계통 마스터리 (Lv.10 / Lv.15) 마일스톤 바 */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {branchMasteries.map((m) => {
+                      const unlocked = branchSum >= m.threshold;
+                      return (
+                        <div
+                          key={m.id}
+                          title={`${m.effect} (대응: ${m.counterHint})`}
+                          className={`p-1.5 rounded-xl border text-[10px] flex flex-col gap-0.5 transition-all ${
+                            unlocked
+                              ? 'bg-[#121c2e] shadow-sm'
+                              : 'bg-[#080c15] border-[#162033] opacity-55'
+                          }`}
+                          style={unlocked ? { borderColor: `${accentColor}77` } : undefined}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-extrabold text-white truncate flex items-center gap-1">
+                              <span>{m.icon}</span>
+                              <span className="truncate">{tr(m.name)}</span>
+                            </span>
+                            <span
+                              className="text-[9px] font-mono font-bold px-1 rounded shrink-0"
+                              style={{
+                                backgroundColor: unlocked ? `${accentColor}25` : '#1a2333',
+                                color: unlocked ? accentColor : '#607d8b',
+                              }}
+                            >
+                              {unlocked ? '✓ ' : ''}Lv.{m.threshold}
+                            </span>
+                          </div>
+                          <div className="text-[9px] text-[#9bb0ce] line-clamp-2 leading-snug">
+                            {tr(m.effect)}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {/* 1차 / 2차 / 3차 테크 미니 버튼 (이름 + 아이콘 + 레벨) */}
@@ -814,6 +862,77 @@ export const InvasionView: React.FC = () => {
               );
             })}
           </div>
+
+          {/* ✨ 교차 연구 시너지 (Cross-Tech Synergy) 패널 */}
+          {(() => {
+            const mySyn = evaluateTowerSynergies(tacticalTower);
+            const stageMap: Record<string, 0 | 1 | 2> = {
+              thermal_shock: mySyn.thermalShockStage,
+              immune_collapse: mySyn.immuneCollapseStage,
+              ether_reflux: mySyn.etherRefluxStage,
+              ark_trinity: mySyn.arkTrinityStage,
+            };
+
+            return (
+              <div className="p-3.5 rounded-2xl bg-[#0b1220] border border-[#223454] flex flex-col gap-2.5 shadow-md">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">✨</span>
+                    <span className="font-extrabold text-xs sm:text-sm text-white">
+                      {tr('교차 연구 시너지 & 방주 삼위일체')}
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#142038] text-[#ffd54f] border border-[#253a60]">
+                      {tr(`총 연구 Lv.${mySyn.totalLv} / 45`)}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-[#8b9bb4]">
+                    {tr('서로 다른 계통을 함께 연구하면 복합 시너지 효과가 자동 해금됩니다.')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {CROSS_SYNERGY_DEFS.map((syn) => {
+                    const stage = stageMap[syn.id] || 0;
+                    const isActive = stage > 0;
+                    return (
+                      <div
+                        key={syn.id}
+                        className={`p-2.5 rounded-xl border flex flex-col gap-1 transition-all ${
+                          isActive ? 'bg-[#121c30]' : 'bg-[#080c16] border-[#172135] opacity-65'
+                        }`}
+                        style={isActive ? { borderColor: `${syn.accentColor}77` } : undefined}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-extrabold text-xs text-white flex items-center gap-1 truncate">
+                            <span>{syn.icon}</span>
+                            <span className="truncate">{tr(syn.name)}</span>
+                          </span>
+                          <span
+                            className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded shrink-0"
+                            style={{
+                              backgroundColor: stage === 2 ? `${syn.accentColor}30` : stage === 1 ? `${syn.accentColor}1a` : '#1a2333',
+                              color: isActive ? syn.accentColor : '#607d8b',
+                            }}
+                          >
+                            {stage === 2 ? tr('2단계 공명') : stage === 1 ? tr('1단계 활성') : tr('미활성')}
+                          </span>
+                        </div>
+                        <div className="text-[9.5px] font-mono text-[#c8aa6e] truncate">
+                          {tr(syn.requirementLabel)}
+                        </div>
+                        <div className="text-[9.5px] text-[#cfd8e8] leading-snug">
+                          {tr(syn.stage1Desc)}
+                        </div>
+                        <div className="text-[9.5px] text-[#ffd54f] leading-snug">
+                          {tr(syn.stage2Desc)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -957,7 +1076,7 @@ export const InvasionView: React.FC = () => {
                 </div>
               </div>
 
-              {/* 🗼 상대 영지 방어 전술 타워 구축 현황 */}
+              {/* 🗼 상대 영지 방어 전술 타워 · 작전 모드 · 성벽 코어 모듈 현황 */}
               {(() => {
                 const targetTower = inspectTarget.tacticalTower || {
                   attack: { tier1: Math.min(3, Math.max(1, inspectTarget.gateLevel - 5)), tier2: Math.min(3, Math.max(0, inspectTarget.gateLevel - 6)), tier3: 0 },
@@ -969,6 +1088,13 @@ export const InvasionView: React.FC = () => {
                   targetTower.defense.tier1 + targetTower.defense.tier2 + targetTower.defense.tier3 +
                   targetTower.utility.tier1 + targetTower.utility.tier2 + targetTower.utility.tier3;
 
+                const bMod = inspectTarget.barrierModule || null;
+                const isCloaked = bMod?.id === 'phase_cloak' && !scannedTargetIds.includes(inspectTarget.id);
+                const lModeMeta = LEFT_TURRET_MODES[inspectTarget.leftTurretMode || 'balanced'];
+                const rModeMeta = RIGHT_TURRET_MODES[inspectTarget.rightTurretMode || 'barrier_regen'];
+                const targetSynergies = evaluateTowerSynergies(targetTower);
+                const canScanGold = (state.resources.gold || 0) >= 5000;
+
                 return (
                   <div className="bg-[#090e1a] p-3 rounded-xl border border-[#162238] flex flex-col gap-2">
                     <div className="text-xs font-bold text-white flex items-center justify-between">
@@ -977,9 +1103,77 @@ export const InvasionView: React.FC = () => {
                         <span>{tr('상대 방어 전술 타워 구축 현황')}</span>
                       </div>
                       <span className="text-[10px] font-mono text-[#ffd54f]">
-                        {tr(`총 Lv.${totalTowerLv} / 45`)}
+                        {isCloaked ? tr('총 Lv.?? / 45 (은폐됨)') : tr(`총 Lv.${totalTowerLv} / 45`)}
                       </span>
                     </div>
+
+                    {/* 성벽 코어 모듈 & 포탑 작전 모드 배너 */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap p-2 rounded-lg bg-[#0d1526] border border-[#1c2b48] text-[10px]">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {bMod ? (
+                          <span
+                            className="px-1.5 py-0.5 rounded border font-bold flex items-center gap-1"
+                            style={{
+                              color: BARRIER_MODULES[bMod.id].accentColor,
+                              borderColor: `${BARRIER_MODULES[bMod.id].accentColor}55`,
+                              backgroundColor: `${BARRIER_MODULES[bMod.id].accentColor}15`,
+                            }}
+                          >
+                            <span>{BARRIER_MODULES[bMod.id].icon}</span>
+                            <span>{tr(BARRIER_MODULES[bMod.id].name)} Lv.{bMod.level}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[#607d8b] font-mono">{tr('성벽 코어 모듈 미장착')}</span>
+                        )}
+                        <span className="px-1.5 py-0.5 rounded bg-[#161220] border border-[#ff704344] text-[#ffab91] font-mono">
+                          {isCloaked ? tr('좌포탑: ???') : `${lModeMeta.icon} ${tr(lModeMeta.shortLabel)}`}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#161510] border border-[#c8aa6e44] text-[#ffd54f] font-mono">
+                          {isCloaked ? tr('우포탑: ???') : `${rModeMeta.icon} ${tr(rModeMeta.shortLabel)}`}
+                        </span>
+                      </div>
+
+                      {isCloaked && (
+                        <button
+                          type="button"
+                          disabled={!canScanGold}
+                          onClick={() => {
+                            if ((state.resources.gold || 0) < 5000) return;
+                            gm.modifyResource('gold', -5000);
+                            setScannedTargetIds((prev) => [...prev, inspectTarget.id]);
+                            SoundManager.getInstance().play('spell');
+                          }}
+                          className={`px-2 py-1 rounded-lg font-bold border text-[10px] cursor-pointer ${
+                            canScanGold
+                              ? 'bg-[#ab47bc22] border-[#ce93d8] text-[#e1bee7] hover:bg-[#ab47bc44]'
+                              : 'bg-[#131824] border-[#263244] text-[#607d8b] opacity-60 cursor-not-allowed'
+                          }`}
+                        >
+                          🛰️ {tr('위상 스캔 (5,000G)')}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 활성 마스터리 & 교차 시너지 배지 */}
+                    {!isCloaked && targetSynergies.badges.length > 0 && (
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {targetSynergies.badges.map((b) => (
+                          <span
+                            key={b.id}
+                            title={b.desc}
+                            className="text-[9.5px] font-bold px-1.5 py-0.5 rounded border flex items-center gap-0.5"
+                            style={{
+                              color: b.color,
+                              borderColor: `${b.color}55`,
+                              backgroundColor: `${b.color}15`,
+                            }}
+                          >
+                            <span>{b.icon}</span>
+                            <span>{tr(b.label)}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-3 gap-2 text-xs">
                       {/* ⚔️ 공격 전술 */}
@@ -993,15 +1187,15 @@ export const InvasionView: React.FC = () => {
                         <div className="flex flex-col gap-1 text-[10px] font-mono">
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('1차(화력증폭)')}</span>
-                            <span className="font-bold text-[#ff416c]">Lv.{targetTower.attack.tier1}</span>
+                            <span className="font-bold text-[#ff416c]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.attack.tier1}`}</span>
                           </div>
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('2차(작열화상)')}</span>
-                            <span className="font-bold text-[#ff416c]">Lv.{targetTower.attack.tier2}</span>
+                            <span className="font-bold text-[#ff416c]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.attack.tier2}`}</span>
                           </div>
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('3차(맹독부식)')}</span>
-                            <span className="font-bold text-[#ff416c]">Lv.{targetTower.attack.tier3}</span>
+                            <span className="font-bold text-[#ff416c]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.attack.tier3}`}</span>
                           </div>
                         </div>
                       </div>
@@ -1017,15 +1211,15 @@ export const InvasionView: React.FC = () => {
                         <div className="flex flex-col gap-1 text-[10px] font-mono">
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('1차(결계복원)')}</span>
-                            <span className="font-bold text-[#c8aa6e]">Lv.{targetTower.defense.tier1}</span>
+                            <span className="font-bold text-[#c8aa6e]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.defense.tier1}`}</span>
                           </div>
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('2차(충격기절)')}</span>
-                            <span className="font-bold text-[#c8aa6e]">Lv.{targetTower.defense.tier2}</span>
+                            <span className="font-bold text-[#c8aa6e]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.defense.tier2}`}</span>
                           </div>
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('3차(동결역장)')}</span>
-                            <span className="font-bold text-[#c8aa6e]">Lv.{targetTower.defense.tier3}</span>
+                            <span className="font-bold text-[#c8aa6e]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.defense.tier3}`}</span>
                           </div>
                         </div>
                       </div>
@@ -1041,15 +1235,15 @@ export const InvasionView: React.FC = () => {
                         <div className="flex flex-col gap-1 text-[10px] font-mono">
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('1차(속도감속)')}</span>
-                            <span className="font-bold text-[#ffd54f]">Lv.{targetTower.utility.tier1}</span>
+                            <span className="font-bold text-[#ffd54f]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.utility.tier1}`}</span>
                           </div>
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('2차(마나증가)')}</span>
-                            <span className="font-bold text-[#ffd54f]">Lv.{targetTower.utility.tier2}</span>
+                            <span className="font-bold text-[#ffd54f]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.utility.tier2}`}</span>
                           </div>
                           <div className="flex justify-between items-center text-[#cfd8e8]">
                             <span className="text-[#8b9bb4]">{tr('3차(행운저주)')}</span>
-                            <span className="font-bold text-[#ffd54f]">Lv.{targetTower.utility.tier3}</span>
+                            <span className="font-bold text-[#ffd54f]">{isCloaked ? 'Lv.?' : `Lv.${targetTower.utility.tier3}`}</span>
                           </div>
                         </div>
                       </div>

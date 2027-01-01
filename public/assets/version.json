@@ -1,11 +1,11 @@
 {
-  "latestVersion": "1.1.6",
-  "latestVersionCode": 36,
+  "latestVersion": "1.1.7",
+  "latestVersionCode": 37,
   "minVersion": "1.1.0",
   "minVersionCode": 22,
-  "releaseDate": "2026-12-04",
-  "title": "Project: Limbo Tales 정식 업데이트 (V.1.1.6)",
-  "releaseNotes": "• 초반 튜토리얼 이후 미등장 13종 영지·차원 시설 최초 진입 시 수석 오퍼레이터 일레인의 참모 브리핑 도입\n• 3차 전직 6종 초월 궁극기 및 고유 스킬 태그·콤보 연계·VFX/SFX 정밀 보강\n• 던전 전투 중 백그라운드 전환 시 4중 실시간 세션 동기화 및 긴급 안전 철수 보호망 적용\n• 인게임 전 화면 및 다국어 패치노트 V.1.1.6 버전 일원화",
+  "releaseDate": "2026-12-05",
+  "title": "Project: Limbo Tales 정식 업데이트 (V.1.1.7)",
+  "releaseNotes": "• 영지 침공전 전술 타워 9종 연구 효과 10%~30% 상향 및 계통 마스터리(Lv.10/Lv.15)·교차 연구 시너지 4종 도입\n• 방어 거점 좌/우 포탑 작전모드 커스터마이징(6종) 및 48종 공성·수성 전술(8대 전술 타입) 실전 메커니즘 전면 차별화\n• 성벽 코어 모듈 5종(가시 반사·에테르 과충전·위상 은폐·나노 수복·과부하 폭발) 제작·강화·장착 및 위상 스캔(5,000G) 시스템 추가\n• 인게임 전 화면 및 다국어 패치노트 V.1.1.7 버전 일원화",
   "forceUpdate": false,
   "marketUrl": "market://details?id=com.limbo.tales",
   "webUrl": "https://play.google.com/store/apps/details?id=com.limbo.tales"

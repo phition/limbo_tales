@@ -2289,7 +2289,7 @@ export const EncyclopediaModal: React.FC<Props> = ({ open, onClose, initialTab =
             )}
 
             <div className="text-[11px] text-[#8b9bb4] font-mono hidden md:block">
-              Limbo Ark Encyclopedia v1.1.6
+              Limbo Ark Encyclopedia v1.1.7
             </div>
           </div>
           <button

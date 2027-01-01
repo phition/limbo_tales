@@ -314,77 +314,77 @@ export const CLASS_PORTRAIT_VARIANTS: Record<string, { male: string[]; female: s
     female: ['assets/portraits/portrait_t2_shadow_phantom.webp', 'assets/portraits/portrait_t2_shadow_phantom_female.webp', 'assets/portraits/portrait_t2_shadow_phantom_female_02.webp', 'assets/portraits/portrait_t2_shadow_phantom_female_03.webp'],
   },
   calamity_mage: {
-    male: ['assets/portraits/portrait_t2_calamity_mage_male.webp', 'assets/portraits/portrait_t2_calamity_mage_male_02.webp'],
-    female: ['assets/portraits/portrait_t2_calamity_mage.webp', 'assets/portraits/portrait_t2_calamity_mage_female.webp', 'assets/portraits/portrait_t2_calamity_mage_female_02.webp'],
+    male: ['assets/portraits/portrait_t2_calamity_mage_male.webp', 'assets/portraits/portrait_t2_calamity_mage_male_02.webp', 'assets/portraits/portrait_t2_calamity_mage_male_03.webp'],
+    female: ['assets/portraits/portrait_t2_calamity_mage.webp', 'assets/portraits/portrait_t2_calamity_mage_female.webp', 'assets/portraits/portrait_t2_calamity_mage_female_02.webp', 'assets/portraits/portrait_t2_calamity_mage_female_03.webp'],
   },
   high_saintess: {
-    male: ['assets/portraits/portrait_t2_high_saintess_male.webp', 'assets/portraits/portrait_t2_high_saintess_male_02.webp'],
-    female: ['assets/portraits/portrait_t2_high_saintess.webp', 'assets/portraits/portrait_t2_high_saintess_female.webp', 'assets/portraits/portrait_t2_high_saintess_female_02.webp'],
+    male: ['assets/portraits/portrait_t2_high_saintess_male.webp', 'assets/portraits/portrait_t2_high_saintess_male_02.webp', 'assets/portraits/portrait_t2_high_saintess_male_03.webp'],
+    female: ['assets/portraits/portrait_t2_high_saintess.webp', 'assets/portraits/portrait_t2_high_saintess_female.webp', 'assets/portraits/portrait_t2_high_saintess_female_02.webp', 'assets/portraits/portrait_t2_high_saintess_female_03.webp'],
   },
   bishop: {
-    male: ['assets/portraits/portrait_t2_high_saintess_male.webp', 'assets/portraits/portrait_t2_high_saintess_male_02.webp'],
-    female: ['assets/portraits/portrait_t2_high_saintess.webp', 'assets/portraits/portrait_t2_high_saintess_female.webp', 'assets/portraits/portrait_t2_high_saintess_female_02.webp'],
+    male: ['assets/portraits/portrait_t2_high_saintess_male.webp', 'assets/portraits/portrait_t2_high_saintess_male_02.webp', 'assets/portraits/portrait_t2_high_saintess_male_03.webp'],
+    female: ['assets/portraits/portrait_t2_high_saintess.webp', 'assets/portraits/portrait_t2_high_saintess_female.webp', 'assets/portraits/portrait_t2_high_saintess_female_02.webp', 'assets/portraits/portrait_t2_high_saintess_female_03.webp'],
   },
   valhalla_blade: {
     male: ['assets/portraits/portrait_t2_valhalla_blade_male.webp', 'assets/portraits/portrait_t2_valhalla_blade_male_02.webp', 'assets/portraits/portrait_t2_valhalla_blade_male_03.webp'],
-    female: ['assets/portraits/portrait_t2_valhalla_blade.webp', 'assets/portraits/portrait_t2_valhalla_blade_female.webp', 'assets/portraits/portrait_t2_valhalla_blade_female_02.webp'],
+    female: ['assets/portraits/portrait_t2_valhalla_blade.webp', 'assets/portraits/portrait_t2_valhalla_blade_female.webp', 'assets/portraits/portrait_t2_valhalla_blade_female_02.webp', 'assets/portraits/portrait_t2_valhalla_blade_female_03.webp'],
   },
   gun_meister: {
-    male: ['assets/portraits/portrait_t2_gun_meister_male.webp', 'assets/portraits/portrait_t2_gun_meister_male_02.webp'],
-    female: ['assets/portraits/portrait_t2_gun_meister.webp', 'assets/portraits/portrait_t2_gun_meister_female.webp', 'assets/portraits/portrait_t2_gun_meister_female_02.webp'],
+    male: ['assets/portraits/portrait_t2_gun_meister_male.webp', 'assets/portraits/portrait_t2_gun_meister_male_02.webp', 'assets/portraits/portrait_t2_gun_meister_male_03.webp'],
+    female: ['assets/portraits/portrait_t2_gun_meister.webp', 'assets/portraits/portrait_t2_gun_meister_female.webp', 'assets/portraits/portrait_t2_gun_meister_female_02.webp', 'assets/portraits/portrait_t2_gun_meister_female_03.webp'],
   },
   aether_gun_meister: {
-    male: ['assets/portraits/portrait_t2_gun_meister_male.webp', 'assets/portraits/portrait_t2_gun_meister_male_02.webp'],
-    female: ['assets/portraits/portrait_t2_gun_meister.webp', 'assets/portraits/portrait_t2_gun_meister_female.webp', 'assets/portraits/portrait_t2_gun_meister_female_02.webp'],
+    male: ['assets/portraits/portrait_t2_gun_meister_male.webp', 'assets/portraits/portrait_t2_gun_meister_male_02.webp', 'assets/portraits/portrait_t2_gun_meister_male_03.webp'],
+    female: ['assets/portraits/portrait_t2_gun_meister.webp', 'assets/portraits/portrait_t2_gun_meister_female.webp', 'assets/portraits/portrait_t2_gun_meister_female_02.webp', 'assets/portraits/portrait_t2_gun_meister_female_03.webp'],
   },
   // ── 3차 전직 클래스 (Tier 3) 베리에이션 ──
   aegis_bastion: {
-    male: ['assets/portraits/portrait_t3_bastion_male.webp', 'assets/portraits/portrait_t3_bastion_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_bastion_female.webp', 'assets/portraits/portrait_t3_bastion_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_bastion_male.webp', 'assets/portraits/portrait_t3_bastion_male_02.webp', 'assets/portraits/portrait_t3_bastion_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_bastion_female.webp', 'assets/portraits/portrait_t3_bastion_female_02.webp', 'assets/portraits/portrait_t3_bastion_female_03.webp'],
   },
   bastion: {
-    male: ['assets/portraits/portrait_t3_bastion_male.webp', 'assets/portraits/portrait_t3_bastion_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_bastion_female.webp', 'assets/portraits/portrait_t3_bastion_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_bastion_male.webp', 'assets/portraits/portrait_t3_bastion_male_02.webp', 'assets/portraits/portrait_t3_bastion_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_bastion_female.webp', 'assets/portraits/portrait_t3_bastion_female_02.webp', 'assets/portraits/portrait_t3_bastion_female_03.webp'],
   },
   fortress: {
-    male: ['assets/portraits/portrait_t3_bastion_male.webp', 'assets/portraits/portrait_t3_bastion_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_bastion_female.webp', 'assets/portraits/portrait_t3_bastion_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_bastion_male.webp', 'assets/portraits/portrait_t3_bastion_male_02.webp', 'assets/portraits/portrait_t3_bastion_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_bastion_female.webp', 'assets/portraits/portrait_t3_bastion_female_02.webp', 'assets/portraits/portrait_t3_bastion_female_03.webp'],
   },
   void_strider: {
-    male: ['assets/portraits/portrait_t3_void_strider_male.webp', 'assets/portraits/portrait_t3_void_strider_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_void_strider_female.webp', 'assets/portraits/portrait_t3_void_strider_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_void_strider_male.webp', 'assets/portraits/portrait_t3_void_strider_male_02.webp', 'assets/portraits/portrait_t3_void_strider_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_void_strider_female.webp', 'assets/portraits/portrait_t3_void_strider_female_02.webp', 'assets/portraits/portrait_t3_void_strider_female_03.webp'],
   },
   chrono_archon: {
-    male: ['assets/portraits/portrait_t3_chrono_archon_male.webp', 'assets/portraits/portrait_t3_chrono_archon_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_chrono_archon_female.webp', 'assets/portraits/portrait_t3_chrono_archon_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_chrono_archon_male.webp', 'assets/portraits/portrait_t3_chrono_archon_male_02.webp', 'assets/portraits/portrait_t3_chrono_archon_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_chrono_archon_female.webp', 'assets/portraits/portrait_t3_chrono_archon_female_02.webp', 'assets/portraits/portrait_t3_chrono_archon_female_03.webp'],
   },
   chronomancer: {
-    male: ['assets/portraits/portrait_t3_chrono_archon_male.webp', 'assets/portraits/portrait_t3_chrono_archon_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_chrono_archon_female.webp', 'assets/portraits/portrait_t3_chrono_archon_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_chrono_archon_male.webp', 'assets/portraits/portrait_t3_chrono_archon_male_02.webp', 'assets/portraits/portrait_t3_chrono_archon_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_chrono_archon_female.webp', 'assets/portraits/portrait_t3_chrono_archon_female_02.webp', 'assets/portraits/portrait_t3_chrono_archon_female_03.webp'],
   },
   seraphic_inquisitor: {
-    male: ['assets/portraits/portrait_t3_seraphic_inquisitor_male.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_seraphic_inquisitor_female.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_seraphic_inquisitor_male.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_male_02.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_seraphic_inquisitor_female.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_female_02.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_female_03.webp'],
   },
   crusader_lord: {
-    male: ['assets/portraits/portrait_t3_seraphic_inquisitor_male.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_seraphic_inquisitor_female.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_seraphic_inquisitor_male.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_male_02.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_seraphic_inquisitor_female.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_female_02.webp', 'assets/portraits/portrait_t3_seraphic_inquisitor_female_03.webp'],
   },
   valhalla_warlord: {
-    male: ['assets/portraits/portrait_t3_valhalla_warlord_male.webp', 'assets/portraits/portrait_t3_valhalla_warlord_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_valhalla_warlord_female.webp', 'assets/portraits/portrait_t3_valhalla_warlord_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_valhalla_warlord_male.webp', 'assets/portraits/portrait_t3_valhalla_warlord_male_02.webp', 'assets/portraits/portrait_t3_valhalla_warlord_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_valhalla_warlord_female.webp', 'assets/portraits/portrait_t3_valhalla_warlord_female_02.webp', 'assets/portraits/portrait_t3_valhalla_warlord_female_03.webp'],
   },
   iron_marshal: {
-    male: ['assets/portraits/portrait_t3_valhalla_warlord_male.webp', 'assets/portraits/portrait_t3_valhalla_warlord_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_valhalla_warlord_female.webp', 'assets/portraits/portrait_t3_valhalla_warlord_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_valhalla_warlord_male.webp', 'assets/portraits/portrait_t3_valhalla_warlord_male_02.webp', 'assets/portraits/portrait_t3_valhalla_warlord_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_valhalla_warlord_female.webp', 'assets/portraits/portrait_t3_valhalla_warlord_female_02.webp', 'assets/portraits/portrait_t3_valhalla_warlord_female_03.webp'],
   },
   omega_deadeye: {
-    male: ['assets/portraits/portrait_t3_omega_deadeye_male.webp', 'assets/portraits/portrait_t3_omega_deadeye_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_omega_deadeye_female.webp', 'assets/portraits/portrait_t3_omega_deadeye_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_omega_deadeye_male.webp', 'assets/portraits/portrait_t3_omega_deadeye_male_02.webp', 'assets/portraits/portrait_t3_omega_deadeye_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_omega_deadeye_female.webp', 'assets/portraits/portrait_t3_omega_deadeye_female_02.webp', 'assets/portraits/portrait_t3_omega_deadeye_female_03.webp'],
   },
   ghost_sniper: {
-    male: ['assets/portraits/portrait_t3_omega_deadeye_male.webp', 'assets/portraits/portrait_t3_omega_deadeye_male_02.webp'],
-    female: ['assets/portraits/portrait_t3_omega_deadeye_female.webp', 'assets/portraits/portrait_t3_omega_deadeye_female_02.webp'],
+    male: ['assets/portraits/portrait_t3_omega_deadeye_male.webp', 'assets/portraits/portrait_t3_omega_deadeye_male_02.webp', 'assets/portraits/portrait_t3_omega_deadeye_male_03.webp'],
+    female: ['assets/portraits/portrait_t3_omega_deadeye_female.webp', 'assets/portraits/portrait_t3_omega_deadeye_female_02.webp', 'assets/portraits/portrait_t3_omega_deadeye_female_03.webp'],
   },
 };
 

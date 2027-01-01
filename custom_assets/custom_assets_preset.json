@@ -583,7 +583,25 @@
     "amulet_lucky": "assets/custom_uploaded/icons/amulet_lucky.webp",
     "necklace_sapphire": "assets/custom_uploaded/icons/necklace_sapphire.webp",
     "weapon_hammer": "assets/custom_uploaded/icons/weapon_hammer.webp",
-    "memoir_note": "assets/custom_uploaded/icons/memoir_note.webp"
+    "memoir_note": "assets/custom_uploaded/icons/memoir_note.webp",
+    "weapon_gun_t3": "assets/custom_uploaded/icons/weapon_gun_t3.webp",
+    "weapon_spear_t3": "assets/custom_uploaded/icons/weapon_spear_t3.webp",
+    "weapon_spear_t6": "assets/custom_uploaded/icons/weapon_spear_t6.webp",
+    "weapon_spear_t9": "assets/custom_uploaded/icons/weapon_spear_t9.webp",
+    "weapon_sword_t3": "assets/custom_uploaded/icons/weapon_sword_t3.webp",
+    "weapon_sword_t6": "assets/custom_uploaded/icons/weapon_sword_t6.webp",
+    "weapon_sword_t9": "assets/custom_uploaded/icons/weapon_sword_t9.webp",
+    "weapon_axe_t3": "assets/custom_uploaded/icons/weapon_axe_t3.webp",
+    "weapon_axe_t6": "assets/custom_uploaded/icons/weapon_axe_t6.webp",
+    "weapon_axe_t9": "assets/custom_uploaded/icons/weapon_axe_t9.webp",
+    "weapon_bow_t3": "assets/custom_uploaded/icons/weapon_bow_t3.webp",
+    "weapon_bow_t6": "assets/custom_uploaded/icons/weapon_bow_t6.webp",
+    "weapon_bow_t9": "assets/custom_uploaded/icons/weapon_bow_t9.webp",
+    "weapon_gun_t6": "assets/custom_uploaded/icons/weapon_gun_t6.webp",
+    "weapon_gun_t9": "assets/custom_uploaded/icons/weapon_gun_t9.webp",
+    "weapon_staff_t3": "assets/custom_uploaded/icons/weapon_staff_t3.webp",
+    "weapon_staff_t6": "assets/custom_uploaded/icons/weapon_staff_t6.webp",
+    "weapon_staff_t9": "assets/custom_uploaded/icons/weapon_staff_t9.webp"
   },
   "bgmOverrides": {
     "battle": "assets/bgm/bgm_battle.mp3",
@@ -1033,5 +1051,5 @@
     "npc_asmodeus": "assets/custom_uploaded/npcs/npc_asmodeus.webp",
     "심연의 군주 아스모데우스": "assets/custom_uploaded/npcs/npc_asmodeus.webp"
   },
-  "version": 1124
+  "version": 1152
 }

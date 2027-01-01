@@ -1,12 +1,28 @@
 import React, { useState } from 'react';
 import { useGameManager } from '../hooks/useGameManager';
-import { Mercenary, DefenseDeck, TacticalTowerState } from '../types/game';
+import {
+  Mercenary,
+  DefenseDeck,
+  TacticalTowerState,
+  BarrierModuleId,
+  LeftTurretMode,
+  RightTurretMode,
+  GameResources,
+} from '../types/game';
 import { CHARACTER_CLASSES } from '../data/classes';
 import { resolveSiegeTactic, SiegeTacticDefinition } from '../data/siegeTactics';
+import {
+  BARRIER_MODULES,
+  BARRIER_MODULE_LIST,
+  getBarrierModuleCost,
+  LEFT_TURRET_MODES,
+  RIGHT_TURRET_MODES,
+} from '../data/invasionSystems';
 import { SoundManager } from '../managers/SoundManager';
 import { CustomAssetService } from '../services/CustomAssetService';
 import { I18nService } from '../i18n/I18nService';
 import { GameIcon } from './GameIcon';
+import { gameDialog } from '../services/DialogService';
 
 interface DefenseSettingsViewProps {
   onNavigateToTowerResearch?: () => void;
@@ -28,6 +44,10 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
 
   // 상세 모달 상태: 'barrier' | 'left_turret' | 'right_turret' | 'operator' | 'tower_mode'
   const [modalType, setModalType] = useState<'barrier' | 'left_turret' | 'right_turret' | 'operator' | 'tower_mode' | null>(null);
+  const [showModuleModal, setShowModuleModal] = useState(false);
+
+  const barrierModules = gm.getBarrierModules();
+  const equippedBarrierModule = fortressStats.equippedBarrierModule;
 
   // 🔍 거점 탑승 & 성향·클래스 전술 상세 분석 모달 상태
   const [inspectHero, setInspectHero] = useState<{
@@ -123,12 +143,12 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
     (h, idx, arr) => h && h.id && arr.findIndex(x => x.id === h.id) === idx
   );
 
-  const leftTurretBaseAtk = 100 + gateLevel * 15 + (tacticalTower.attack?.tier1 || 0) * 20;
+  const leftTurretBaseAtk = 100 + gateLevel * 15 + (tacticalTower.attack?.tier1 || 0) * 24;
   const leftTurretHeroAtk = leftTurretHero ? leftTurretHero.stats.atk : 0;
   const leftTurretTotalAtk = leftTurretBaseAtk + leftTurretHeroAtk;
 
   const rightTurretMaxMp = 100 + (rightTurretHero ? rightTurretHero.maxMp : 50);
-  const rightTurretLuck = 10 + (tacticalTower.utility?.tier2 || 0) * 2 + (rightTurretHero ? rightTurretHero.stats.luck : 0);
+  const rightTurretLuck = 10 + Math.round((tacticalTower.utility?.tier2 || 0) * 2.5) + (rightTurretHero ? rightTurretHero.stats.luck : 0);
 
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col gap-2.5 p-2 sm:p-3 overflow-y-auto custom-scrollbar animate-fade-in select-none pb-16">
@@ -181,6 +201,27 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowModuleModal(true);
+                SoundManager.getInstance().play('click');
+              }}
+              className="text-[9.5px] px-2 py-0.5 rounded-lg border font-bold flex items-center gap-1 shrink-0 transition-all cursor-pointer"
+              style={{
+                color: equippedBarrierModule ? BARRIER_MODULES[equippedBarrierModule.id].accentColor : '#ce93d8',
+                borderColor: equippedBarrierModule ? `${BARRIER_MODULES[equippedBarrierModule.id].accentColor}66` : '#ab47bc55',
+                backgroundColor: equippedBarrierModule ? `${BARRIER_MODULES[equippedBarrierModule.id].accentColor}1a` : '#ab47bc18',
+              }}
+            >
+              <span>{equippedBarrierModule ? BARRIER_MODULES[equippedBarrierModule.id].icon : '🔮'}</span>
+              <span>
+                {equippedBarrierModule
+                  ? `${tr(BARRIER_MODULES[equippedBarrierModule.id].name)} Lv.${equippedBarrierModule.level}`
+                  : tr('코어 모듈 장착')}
+              </span>
+            </button>
             {barrierHero && (
               <button
                 type="button"
@@ -280,6 +321,17 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenModal('tower_mode');
+                }}
+                className="text-[8.5px] px-1.5 py-0.5 rounded bg-[#ff704318] border border-[#ff704355] text-[#ffab91] hover:bg-[#ff704333] font-bold flex items-center gap-0.5 shrink-0 cursor-pointer"
+              >
+                <span>⚙️</span>
+                <span>{tr('작전모드')}</span>
+              </button>
               {leftTurretHero && (
                 <button
                   type="button"
@@ -333,7 +385,7 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
                 {tr('기본')} {leftTurretBaseAtk} + {tr('사수')} {leftTurretHeroAtk} · HP <span className="text-white font-bold">{fortressStats.leftTurretMaxHp.toLocaleString()}</span>
               </div>
               <div className="text-[8px] text-[#ffd54f] truncate">
-                🎯 {leftTurretMode === 'focus_bombard' ? tr('타겟 집중 사격') : leftTurretMode === 'slow_field' ? tr('감속 억제탄') : tr('광역 폭격 / 집중 요격')}
+                {LEFT_TURRET_MODES[leftTurretMode].icon} {tr(LEFT_TURRET_MODES[leftTurretMode].name)} · {tr(LEFT_TURRET_MODES[leftTurretMode].bonusText)}
               </div>
             </div>
           </div>
@@ -355,6 +407,17 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenModal('tower_mode');
+                }}
+                className="text-[8.5px] px-1.5 py-0.5 rounded bg-[#c8aa6e18] border border-[#c8aa6e55] text-[#ffd54f] hover:bg-[#c8aa6e33] font-bold flex items-center gap-0.5 shrink-0 cursor-pointer"
+              >
+                <span>⚙️</span>
+                <span>{tr('작전모드')}</span>
+              </button>
               {rightTurretHero && (
                 <button
                   type="button"
@@ -408,7 +471,7 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
                 {tr('전술 스킬 증폭')} · HP <span className="text-white font-bold">{fortressStats.rightTurretMaxHp.toLocaleString()}</span>
               </div>
               <div className="text-[8px] text-[#80deea] truncate">
-                ✨ {rightTurretMode === 'barrier_regen' ? tr('성벽·포탑 긴급 수복') : rightTurretMode === 'sanctuary_heal' ? tr('결계 방어막 및 버프') : tr('디버프 및 어그로 교란')}
+                {RIGHT_TURRET_MODES[rightTurretMode].icon} {tr(RIGHT_TURRET_MODES[rightTurretMode].name)} · {tr(RIGHT_TURRET_MODES[rightTurretMode].bonusText)}
               </div>
             </div>
           </div>
@@ -526,7 +589,7 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
         )}
       </div>
 
-      {/* ════════ 팝업 상세 모달: 거점 용병 선택 (보호막 / 좌측 타워 / 우측 타워 / 오퍼레이터) ════════ */}
+      {/* ════════ 팝업 상세 모달: 거점 용병 선택 또는 포탑 작전 모드 설정 ════════ */}
       {modalType && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fade-in select-none">
           <div className="relative w-full max-w-xl bg-[#0d1424] border border-[#243554] rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
@@ -534,19 +597,104 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
             <div className="px-4 py-3 bg-gradient-to-r from-[#141e33] to-[#0d1424] border-b border-[#1f2d48] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="text-xl shrink-0">
-                  {modalType === 'barrier' ? '🛡️' : modalType === 'left_turret' ? '🗼' : modalType === 'right_turret' ? '🗼' : '📡'}
+                  {modalType === 'barrier' ? '🛡️' : modalType === 'left_turret' ? '🗼' : modalType === 'right_turret' ? '🗼' : modalType === 'tower_mode' ? '⚙️' : '📡'}
                 </span>
                 <span className="font-extrabold text-sm sm:text-base text-white truncate">
                   {modalType === 'barrier' && tr('차원 보호막 결속자 지정 (탱커 권장)')}
                   {modalType === 'left_turret' && tr('좌측 전술 포탑 사수 지정 (물리 딜러 권장)')}
                   {modalType === 'right_turret' && tr('우측 전술 포탑 사수 지정 (마법/힐러 권장)')}
                   {modalType === 'operator' && tr('수성 오퍼레이터 임명 (전술 조율)')}
+                  {modalType === 'tower_mode' && tr('좌/우 전술 포탑 AI 작전 모드 설정')}
                 </span>
               </div>
               <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-white p-1 text-lg cursor-pointer transition-colors shrink-0">✕</button>
             </div>
 
-            {/* 모달 안내 및 설명 */}
+            {modalType === 'tower_mode' ? (
+              <div className="p-3.5 flex flex-col gap-4 overflow-y-auto custom-scrollbar">
+                {/* 좌측 화력 포탑 작전 모드 */}
+                <div className="flex flex-col gap-2">
+                  <div className="text-xs font-extrabold text-[#ff7043] flex items-center gap-1.5">
+                    <span>🗼</span>
+                    <span>{tr('좌측 전술 포탑 (화력 공세) 작전 모드')}</span>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {(['focus_bombard', 'slow_field', 'balanced'] as LeftTurretMode[]).map((mId) => {
+                      const meta = LEFT_TURRET_MODES[mId];
+                      const isSel = tempLeftMode === mId;
+                      return (
+                        <button
+                          key={mId}
+                          type="button"
+                          onClick={() => {
+                            setTempLeftMode(mId);
+                            SoundManager.getInstance().play('click');
+                          }}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            isSel
+                              ? 'bg-[#2a1218] border-[#ff7043] shadow-[0_0_12px_rgba(255,112,67,0.35)]'
+                              : 'bg-[#101624] border-[#1e2c44] hover:border-[#ff7043]/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                              <span>{meta.icon}</span>
+                              <span>{tr(meta.name)}</span>
+                            </span>
+                            <span className="text-[10px] font-mono font-bold" style={{ color: isSel ? '#38ef7d' : '#8b9bb4' }}>
+                              {isSel ? tr('✓ 선택됨') : tr('선택')}
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] text-[#cfd8e8] mt-1">{tr(meta.desc)}</div>
+                          <div className="text-[10px] font-mono text-[#ffd54f] mt-1">✦ {tr(meta.bonusText)}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 우측 전술 지원 포탑 작전 모드 */}
+                <div className="flex flex-col gap-2">
+                  <div className="text-xs font-extrabold text-[#c8aa6e] flex items-center gap-1.5">
+                    <span>🗼</span>
+                    <span>{tr('우측 전술 포탑 (전술 지원) 작전 모드')}</span>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {(['barrier_regen', 'sanctuary_heal', 'fortress_guard'] as RightTurretMode[]).map((mId) => {
+                      const meta = RIGHT_TURRET_MODES[mId];
+                      const isSel = tempRightMode === mId;
+                      return (
+                        <button
+                          key={mId}
+                          type="button"
+                          onClick={() => {
+                            setTempRightMode(mId);
+                            SoundManager.getInstance().play('click');
+                          }}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            isSel
+                              ? 'bg-[#1b1a10] border-[#c8aa6e] shadow-[0_0_12px_rgba(200,170,110,0.35)]'
+                              : 'bg-[#101624] border-[#1e2c44] hover:border-[#c8aa6e]/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                              <span>{meta.icon}</span>
+                              <span>{tr(meta.name)}</span>
+                            </span>
+                            <span className="text-[10px] font-mono font-bold" style={{ color: isSel ? '#38ef7d' : '#8b9bb4' }}>
+                              {isSel ? tr('✓ 선택됨') : tr('선택')}
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] text-[#cfd8e8] mt-1">{tr(meta.desc)}</div>
+                          <div className="text-[10px] font-mono text-[#80deea] mt-1">✦ {tr(meta.bonusText)}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : (
             <div className="p-3.5 flex flex-col gap-3 overflow-y-auto custom-scrollbar">
               <div className="text-xs text-[#9bb0ce] bg-[#070b14] p-3 rounded-xl border border-[#162238] leading-relaxed">
                 {modalType === 'barrier' && (
@@ -603,7 +751,7 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
                       key={h.id}
                       onClick={() => {
                         if (isOccupiedElsewhere) return;
-                        if (!modalType || modalType === 'tower_mode') return;
+                        if (!modalType) return;
                         setInspectHero({ hero: h, targetSlot: modalType });
                         SoundManager.getInstance().play('click');
                       }}
@@ -651,7 +799,7 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (!modalType || modalType === 'tower_mode') return;
+                            if (!modalType) return;
                             setInspectHero({ hero: h, targetSlot: modalType });
                             SoundManager.getInstance().play('click');
                           }}
@@ -687,6 +835,7 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
                 })}
               </div>
             </div>
+            )}
 
             {/* 모달 풋터 */}
             <div className="px-4 py-3 bg-[#0a0f1d] border-t border-[#1f2d48] flex items-center justify-end gap-2.5 shrink-0">
@@ -749,25 +898,28 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
         }[targetSlot];
 
         // 1. 차원 보호막 수치 계산
-        const baseBarrierHp = 2500 + gateLevel * 250 + totalTowerLv * 175;
-        const barrierHpBonus = Math.round(h.maxHp * 0.35 * (1.0 + (tacticalTower.defense?.tier1 || 0) * 0.20));
+        const baseBarrierHp = 2500 + gateLevel * 250 + totalTowerLv * 210;
+        const barrierHpBonus = Math.round(h.maxHp * 0.35 * (1.0 + (tacticalTower.defense?.tier1 || 0) * 0.24));
         const finalBarrierHp = baseBarrierHp + barrierHpBonus;
 
-        const baseBarrierDef = 25 + gateLevel * 2 + (tacticalTower.defense?.tier3 || 0) * 7;
+        const baseBarrierDef = 25 + gateLevel * 2 + (tacticalTower.defense?.tier3 || 0) * 10;
         const barrierDefBonus = Math.round(h.stats.def * 0.5);
-        const finalBarrierDef = baseBarrierDef + barrierDefBonus;
+        const rawFinalBarrierDef = baseBarrierDef + barrierDefBonus;
+        const finalBarrierDef = equippedBarrierModule?.id === 'thorn_reflect'
+          ? Math.max(10, Math.round(rawFinalBarrierDef * 0.90))
+          : rawFinalBarrierDef;
 
         // 2. 좌측 포탑 수치 계산
-        const baseTurretHp = 400 + gateLevel * 100 + totalTowerLv * 105;
-        const baseTurretDef = 20 + gateLevel * 2 + (tacticalTower.defense?.tier1 || 0) * 4;
-        const turretSpd = 12 + (tacticalTower.utility?.tier1 || 0) * 2;
-        const leftTurretBaseAtk = 90 + gateLevel * 12 + (tacticalTower.attack?.tier1 || 0) * 15;
+        const baseTurretHp = 400 + gateLevel * 100 + totalTowerLv * 126;
+        const baseTurretDef = 20 + gateLevel * 2 + (tacticalTower.defense?.tier1 || 0) * 5;
+        const turretSpd = 12 + Math.round((tacticalTower.utility?.tier1 || 0) * 2.5);
+        const leftTurretBaseAtk = 90 + gateLevel * 12 + (tacticalTower.attack?.tier1 || 0) * 24;
         const finalLeftTurretAtk = leftTurretBaseAtk + h.stats.atk;
 
         // 3. 우측 포탑 수치 계산
         const rightTurretBaseMp = 120;
         const finalRightTurretMp = rightTurretBaseMp + h.maxMp;
-        const rightTurretBaseLuck = 10 + (tacticalTower.utility?.tier3 || 0) * 3;
+        const rightTurretBaseLuck = 10 + Math.round((tacticalTower.utility?.tier3 || 0) * 3.6);
         const finalRightTurretLuck = rightTurretBaseLuck + h.stats.luck;
 
         // 현재 이미 배정된 상태인지 판정
@@ -1161,6 +1313,197 @@ export const DefenseSettingsView: React.FC<DefenseSettingsViewProps> = ({
           </div>
         );
       })()}
+
+      {/* ════════ 7. 🔮 성벽 코어 모듈 커스터마이징 모달 ════════ */}
+      {showModuleModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fade-in select-none">
+          <div className="relative w-full max-w-2xl bg-[#0d1424] border border-[#ab47bc66] rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+            <div className="px-4 py-3 bg-gradient-to-r from-[#1f122a] to-[#0d1424] border-b border-[#ab47bc33] flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <span className="text-2xl">🔮</span>
+                <div>
+                  <div className="font-extrabold text-sm sm:text-base text-white">
+                    {tr('성벽 코어 모듈(Barrier Module) 1슬롯 커스터마이징')}
+                  </div>
+                  <div className="text-[10.5px] text-[#ce93d8]">
+                    {tr('성벽에 1개의 전략 코어 모듈을 장착하여 반사·과충전·은폐·자가수복·자폭 기믹을 부여합니다. (교체 무료)')}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModuleModal(false)}
+                className="text-gray-400 hover:text-white p-1 text-lg cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3.5 flex flex-col gap-2.5 overflow-y-auto custom-scrollbar">
+              {BARRIER_MODULE_LIST.map((mod) => {
+                const prog = barrierModules[mod.id];
+                const isUnlockedMod = Boolean(prog?.unlocked);
+                const curLv = isUnlockedMod ? ((prog?.level || 1) as 1 | 2 | 3) : 0;
+                const isEquipped = equippedBarrierModule?.id === mod.id;
+                const cost = getBarrierModuleCost(mod.id, curLv);
+                const isMaxMod = curLv >= 3;
+
+                const resMeta: Record<string, { icon: string; name: string }> = {
+                  gold: { icon: '🪙', name: '골드' },
+                  ether: { icon: '✨', name: '에테르' },
+                  crystal: { icon: '🔮', name: '마법수정' },
+                  void_shard: { icon: '🌌', name: '공허파편' },
+                  wood: { icon: '🪵', name: '목재' },
+                  stone: { icon: '🪨', name: '석재' },
+                  iron: { icon: '⚙️', name: '철광' },
+                  herb: { icon: '🌿', name: '약초' },
+                  leather: { icon: '🧱', name: '가죽' },
+                  silk: { icon: '🧵', name: '실크' },
+                  coal: { icon: '⚫', name: '석탄' },
+                  bone: { icon: '🦴', name: '뼈' },
+                };
+
+                let canAffordMod = true;
+                for (const [rK, amt] of Object.entries(cost)) {
+                  if ((state.resources[rK as keyof GameResources] || 0) < (amt as number)) {
+                    canAffordMod = false;
+                    break;
+                  }
+                }
+
+                return (
+                  <div
+                    key={mod.id}
+                    className={`p-3 rounded-xl border flex flex-col gap-2 transition-all ${
+                      isEquipped
+                        ? 'bg-[#171224] border-2 shadow-lg'
+                        : 'bg-[#0a101d] border-[#1c2a42]'
+                    }`}
+                    style={isEquipped ? { borderColor: mod.accentColor } : undefined}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className="text-2xl p-1.5 rounded-xl border shrink-0"
+                          style={{ backgroundColor: `${mod.accentColor}18`, borderColor: `${mod.accentColor}44` }}
+                        >
+                          {mod.icon}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-extrabold text-sm text-white">{tr(mod.name)}</span>
+                            {isUnlockedMod ? (
+                              <span
+                                className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded"
+                                style={{ backgroundColor: `${mod.accentColor}22`, color: mod.accentColor }}
+                              >
+                                Lv.{curLv} / 3
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#263238] text-[#90a4ae]">
+                                {tr('미제작')}
+                              </span>
+                            )}
+                            {isEquipped && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#38ef7d22] text-[#38ef7d] border border-[#38ef7d55]">
+                                ✓ {tr('장착 중')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#cfd8e8] mt-0.5">{tr(mod.summary)}</div>
+                          <div className="text-[10px] font-mono text-[#ffd54f] mt-1">
+                            ✦ {tr(mod.effectByLevel[(curLv > 0 ? curLv : 1) as 1 | 2 | 3])}
+                          </div>
+                          <div className="text-[9.5px] text-[#ff8a80] mt-0.5">
+                            ⚠️ {tr(mod.tradeOff)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-white/5">
+                      {!isMaxMod ? (
+                        <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono">
+                          {Object.entries(cost).map(([rK, amt]) => {
+                            const owned = state.resources[rK as keyof GameResources] || 0;
+                            const ok = owned >= (amt as number);
+                            const rm = resMeta[rK] || { icon: '📦', name: rK };
+                            return (
+                              <span
+                                key={rK}
+                                className={`px-1.5 py-0.5 rounded border ${
+                                  ok ? 'bg-[#11192a] border-[#223454] text-[#cfd8e8]' : 'bg-[#2a1016] border-[#521e28] text-[#ff5252]'
+                                }`}
+                              >
+                                {rm.icon} {tr(rm.name)} {(amt as number).toLocaleString()}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] font-bold text-[#38ef7d] font-mono">
+                          ★ {tr('최고 오버클럭 (Lv.3) 완료')}
+                        </span>
+                      )}
+
+                      <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                        {isUnlockedMod && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = gm.equipBarrierModule(isEquipped ? null : mod.id);
+                              if (res.success) SoundManager.getInstance().play('equip');
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                              isEquipped
+                                ? 'bg-[#2a151b] border-[#ff525266] text-[#ff8a80] hover:bg-[#3b1c24]'
+                                : 'bg-[#38ef7d22] border-[#38ef7d88] text-[#38ef7d] hover:bg-[#38ef7d33]'
+                            }`}
+                          >
+                            {isEquipped ? tr('장착 해제') : tr('장착하기')}
+                          </button>
+                        )}
+                        {!isMaxMod && (
+                          <button
+                            type="button"
+                            disabled={!canAffordMod}
+                            onClick={() => {
+                              const res = gm.craftOrUpgradeBarrierModule(mod.id);
+                              if (!res.success) {
+                                SoundManager.getInstance().play('debuff');
+                                gameDialog.alert({ title: tr('모듈 제작/강화'), message: tr(res.message), icon: '⚠️' });
+                              } else {
+                                SoundManager.getInstance().play('build');
+                              }
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                              canAffordMod
+                                ? 'bg-[#c8aa6e22] border-[#c8aa6e] text-[#ffd54f] hover:bg-[#c8aa6e33]'
+                                : 'bg-[#121622] border-[#1f293d] text-[#607d8b] opacity-60 cursor-not-allowed'
+                            }`}
+                          >
+                            {curLv === 0 ? tr('제작 해금 (Lv.1)') : tr(`강화 (Lv.${curLv + 1})`)}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-4 py-2.5 bg-[#070b14] border-t border-[#1f2d48] flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setShowModuleModal(false)}
+                className="btn btn-ghost text-xs px-4 py-1.5 text-[#8b9bb4] cursor-pointer"
+              >
+                {tr('닫기')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

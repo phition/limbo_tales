@@ -186,6 +186,25 @@ export const ICON_MAP: Record<string, IconMeta> = {
   weapon_dagger: { src: '/assets/custom_uploaded/icons/weapon_dagger.webp', fallback: '🔪', label: '단검' },
   weapon_gun: { src: '/assets/custom_uploaded/icons/weapon_gun.webp', fallback: '🔫', label: '총기' },
   weapon_hammer: { src: '/assets/custom_uploaded/icons/weapon_hammer.webp', fallback: '🔨', label: '해머' },
+  // ⚔️ 티어별 HD 무기 아이콘 (3T 희귀 / 6T 영웅 / 9T 전설)
+  weapon_sword_t3: { src: '/assets/custom_uploaded/icons/weapon_sword_t3.webp', fallback: '⚔️', label: '3T 검 (마도 룬 각인 명검)' },
+  weapon_sword_t6: { src: '/assets/custom_uploaded/icons/weapon_sword_t6.webp', fallback: '⚔️', label: '6T 검 (진홍 혈염의 결전검)' },
+  weapon_sword_t9: { src: '/assets/custom_uploaded/icons/weapon_sword_t9.webp', fallback: '⚔️', label: '9T 검 (만화경 환영 명검)' },
+  weapon_spear_t3: { src: '/assets/custom_uploaded/icons/weapon_spear_t3.webp', fallback: '🔱', label: '3T 창 (룬 새김 장창)' },
+  weapon_spear_t6: { src: '/assets/custom_uploaded/icons/weapon_spear_t6.webp', fallback: '🔱', label: '6T 창 (선혈 섬광 창)' },
+  weapon_spear_t9: { src: '/assets/custom_uploaded/icons/weapon_spear_t9.webp', fallback: '🔱', label: '9T 창 (거울 차원 극창)' },
+  weapon_gun_t3: { src: '/assets/custom_uploaded/icons/weapon_gun_t3.webp', fallback: '🔫', label: '3T 총 (마도 속사 마총)' },
+  weapon_gun_t6: { src: '/assets/custom_uploaded/icons/weapon_gun_t6.webp', fallback: '🔫', label: '6T 총 (진홍 흡혈 마총)' },
+  weapon_gun_t9: { src: '/assets/custom_uploaded/icons/weapon_gun_t9.webp', fallback: '🔫', label: '9T 총 (환영 굴절 마총)' },
+  weapon_axe_t3: { src: '/assets/custom_uploaded/icons/weapon_axe_t3.webp', fallback: '🪓', label: '3T 도끼 (마도 룬 전투도끼)' },
+  weapon_axe_t6: { src: '/assets/custom_uploaded/icons/weapon_axe_t6.webp', fallback: '🪓', label: '6T 도끼 (진홍 혈염 전투도끼)' },
+  weapon_axe_t9: { src: '/assets/custom_uploaded/icons/weapon_axe_t9.webp', fallback: '🪓', label: '9T 도끼 (만화경 차원 전투도끼)' },
+  weapon_staff_t3: { src: '/assets/custom_uploaded/icons/weapon_staff_t3.webp', fallback: '🪄', label: '3T 지팡이 (원소 마도 지팡이)' },
+  weapon_staff_t6: { src: '/assets/custom_uploaded/icons/weapon_staff_t6.webp', fallback: '🪄', label: '6T 지팡이 (진홍 천상봉)' },
+  weapon_staff_t9: { src: '/assets/custom_uploaded/icons/weapon_staff_t9.webp', fallback: '🪄', label: '9T 지팡이 (거울 미궁 마도봉)' },
+  weapon_bow_t3: { src: '/assets/custom_uploaded/icons/weapon_bow_t3.webp', fallback: '🏹', label: '3T 활 (룬 마력 합성궁)' },
+  weapon_bow_t6: { src: '/assets/custom_uploaded/icons/weapon_bow_t6.webp', fallback: '🏹', label: '6T 활 (혈염 환영궁)' },
+  weapon_bow_t9: { src: '/assets/custom_uploaded/icons/weapon_bow_t9.webp', fallback: '🏹', label: '9T 활 (만화경 환영궁)' },
   armor_heavy: { src: '/assets/custom_uploaded/icons/armor_heavy.webp', fallback: '🛡️', label: '중갑' },
   armor_plate: { src: '/assets/custom_uploaded/icons/armor_heavy.webp', fallback: '🛡️', label: '철판 갑옷' },
   armor_leather: { src: '/assets/custom_uploaded/icons/armor_leather.webp', fallback: '🥋', label: '경갑' },
@@ -594,7 +613,7 @@ const FALLBACK_EQUIP_EMOJIS: Record<string, string> = {
 // 장비 타입 키 → 실제 존재하는 equipment 아이콘 파일 매핑
 const EQUIP_TYPE_SRC: Record<string, string> = {
   sword:         '/assets/custom_uploaded/icons/weapon_sword.webp',
-  spear:         '/assets/custom_uploaded/icons/weapon_sword.webp',
+  spear:         '/assets/custom_uploaded/icons/weapon_spear.webp',
   gun:           '/assets/custom_uploaded/icons/weapon_gun.webp',
   bow:           '/assets/custom_uploaded/icons/weapon_bow.webp',
   staff:         '/assets/custom_uploaded/icons/weapon_staff.webp',
@@ -604,8 +623,20 @@ const EQUIP_TYPE_SRC: Record<string, string> = {
   robe:          '/assets/custom_uploaded/icons/armor_robe.webp',
   ring:          '/assets/custom_uploaded/icons/ring.webp',
   necklace:      '/assets/custom_uploaded/icons/necklace.webp',
-  amulet:        '/assets/custom_uploaded/icons/necklace.webp',  // amulet.webp 없음 → necklace 대체
+  amulet:        '/assets/custom_uploaded/icons/amulet.webp',
 };
+
+const TIERED_WEAPON_KEYS = new Set(['sword', 'spear', 'gun', 'bow', 'staff']);
+
+function getForgeTierIconSrc(tier: number, key: string): string {
+  if (TIERED_WEAPON_KEYS.has(key)) {
+    if (tier <= 2) return `/assets/custom_uploaded/icons/weapon_${key}.webp`;
+    if (tier <= 5) return `/assets/custom_uploaded/icons/weapon_${key}_t3.webp`;
+    if (tier <= 8) return `/assets/custom_uploaded/icons/weapon_${key}_t6.webp`;
+    return `/assets/custom_uploaded/icons/weapon_${key}_t9.webp`;
+  }
+  return EQUIP_TYPE_SRC[key] || '/assets/custom_uploaded/icons/weapon_sword.webp';
+}
 
 // 1. 🏭 병기창 1~10티어 장비 (120종)
 Object.entries(FORGE_TIER_NAMES).forEach(([tierStr, items]) => {
@@ -614,26 +645,18 @@ Object.entries(FORGE_TIER_NAMES).forEach(([tierStr, items]) => {
     if (key === 'descPrefix') return;
     const equipKey = `forge_t${tier}_${key}`;
     ICON_MAP[equipKey] = {
-      src: EQUIP_TYPE_SRC[key] || '/assets/custom_uploaded/icons/weapon_sword.webp',
+      src: getForgeTierIconSrc(tier, key),
       fallback: FALLBACK_EQUIP_EMOJIS[key] || '⚔️',
       label: `[${tier}T 병기창] ${name}`,
     };
   });
 });
 
-// 보스 고유 세트 슬롯 → 아이콘 파일 매핑
-const BOSS_SLOT_SRC: Record<string, string> = {
-  wpn: '/assets/custom_uploaded/icons/weapon_sword.webp',
-  arm: '/assets/custom_uploaded/icons/armor_heavy.webp',
-  acc: '/assets/custom_uploaded/icons/relic.webp',
-};
-
 // 2. 👑 1F~10F 보스 고유 세트 무구 (30종)
 Object.values(BOSS_UNIQUE_DEFINITIONS).forEach(defList => {
   defList.forEach(item => {
-    const slotKey = item.id.split('_').pop() || 'wpn';
     ICON_MAP[item.id] = {
-      src: BOSS_SLOT_SRC[slotKey] || '/assets/custom_uploaded/icons/relic.webp',
+      src: `/assets/custom_uploaded/icons/${item.id}.webp`,
       fallback: item.icon || '👑',
       label: `[${item.floor}F 보스세트] ${item.baseName}`,
     };

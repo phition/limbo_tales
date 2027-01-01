@@ -55,8 +55,14 @@ import {
   DimensionalDeck,
   DefenseDeck,
   TacticalTowerState,
-  TacticalTowerBranch
+  TacticalTowerBranch,
+  BarrierModuleId,
+  BarrierModuleProgress,
+  EquippedBarrierModule,
+  LeftTurretMode,
+  RightTurretMode
 } from '../types/game';
+import { BARRIER_MODULES, getBarrierModuleCost } from '../data/invasionSystems';
 import { createActiveBlessingForHero, getOfferingEtherCost } from '../data/ancestralBlessings';
 import { CODEX_COLLECTIONS } from '../data/codex';
 import { NEMESIS_BOSS_CONFIG, NEMESIS_MILESTONES, NEMESIS_CYCLE_CONSTANTS } from '../data/nemesis';
@@ -217,6 +223,7 @@ export class GameManager {
       defense: { tier1: 0, tier2: 0, tier3: 0 },
       utility: { tier1: 0, tier2: 0, tier3: 0 },
     },
+    barrierModules: {},
   };
   
   // 모닥불 온기 버프 시스템
@@ -836,6 +843,7 @@ export class GameManager {
         defense: { tier1: 0, tier2: 0, tier3: 0 },
         utility: { tier1: 0, tier2: 0, tier3: 0 },
       },
+      barrierModules: {},
     };
 
     this.citadelLogs = [];
@@ -9751,6 +9759,7 @@ export class GameManager {
       mainHeroIds: mainHeroes.map(h => h.id),
       leftTurretMode,
       rightTurretMode,
+      barrierModuleId: dState?.barrierModuleId ?? null,
     };
 
     return {
@@ -9768,6 +9777,7 @@ export class GameManager {
   /** 수비 부대 및 방어 타워 세팅 영구 저장 */
   public setDefenseDeck(deck: DefenseDeck): void {
     const mainHeroIds = [deck.barrierHeroId, deck.leftTurretHeroId, deck.rightTurretHeroId].filter(Boolean) as string[];
+    const prevModuleId = this.invasionState.defenseDeck?.barrierModuleId ?? null;
     this.invasionState.defenseDeck = {
       barrierHeroId: deck.barrierHeroId || '',
       leftTurretHeroId: deck.leftTurretHeroId || '',
@@ -9776,6 +9786,7 @@ export class GameManager {
       mainHeroIds: mainHeroIds.slice(0, 3),
       leftTurretMode: deck.leftTurretMode || 'balanced',
       rightTurretMode: deck.rightTurretMode || 'barrier_regen',
+      barrierModuleId: deck.barrierModuleId !== undefined ? deck.barrierModuleId : prevModuleId,
     };
     this.saveGame();
     this.emit('defenseDeckChanged');
@@ -9807,13 +9818,15 @@ export class GameManager {
     const remaining = allHeroes.filter(h => !usedIds.has(h.id));
     const opHero = remaining[0] || null;
 
+    const prevDeck = this.invasionState.defenseDeck;
     this.setDefenseDeck({
       barrierHeroId: barrierHero?.id || '',
       leftTurretHeroId: leftHero?.id || '',
       rightTurretHeroId: rightHero?.id || '',
       operatorHeroId: opHero?.id || '',
-      leftTurretMode: 'balanced',
-      rightTurretMode: 'barrier_regen',
+      leftTurretMode: prevDeck?.leftTurretMode || 'balanced',
+      rightTurretMode: prevDeck?.rightTurretMode || 'barrier_regen',
+      barrierModuleId: prevDeck?.barrierModuleId ?? null,
     });
     return true;
   }
@@ -9829,28 +9842,33 @@ export class GameManager {
     barrierHero: Mercenary | null;
     leftTurretHero: Mercenary | null;
     rightTurretHero: Mercenary | null;
+    equippedBarrierModule: EquippedBarrierModule | null;
   } {
     const gateLevel = this.buildings['arenaGate']?.level || 0;
     const tower = this.getTacticalTower();
     const { barrierHero, leftTurretHero, rightTurretHero } = this.getDefenseDeck();
+    const equippedBarrierModule = this.getEquippedBarrierModule();
 
     const totalTowerLv =
       (tower.attack?.tier1 || 0) + (tower.attack?.tier2 || 0) + (tower.attack?.tier3 || 0) +
       (tower.defense?.tier1 || 0) + (tower.defense?.tier2 || 0) + (tower.defense?.tier3 || 0) +
       (tower.utility?.tier1 || 0) + (tower.utility?.tier2 || 0) + (tower.utility?.tier3 || 0);
 
-    // 1. 차원 보호막: 기본 2,500 HP + 게이트(+250/Lv)/연구치 + 결속 용병의 MaxHP 35% 합산
-    const baseBarrierHp = 2500 + gateLevel * 250 + totalTowerLv * 175;
-    const heroHpBonus = barrierHero ? Math.round(barrierHero.maxHp * 0.35 * (1.0 + (tower.defense?.tier1 || 0) * 0.20)) : 0;
+    // 1. 차원 보호막: 기본 2,500 HP + 게이트(+250/Lv)/연구치(+210/총Lv) + 결속 용병의 MaxHP 35%(나노결계 +24%/Lv) 합산
+    const baseBarrierHp = 2500 + gateLevel * 250 + totalTowerLv * 210;
+    const heroHpBonus = barrierHero ? Math.round(barrierHero.maxHp * 0.35 * (1.0 + (tower.defense?.tier1 || 0) * 0.24)) : 0;
     const barrierMaxHp = baseBarrierHp + heroHpBonus;
 
-    const baseBarrierDef = 25 + gateLevel * 2 + (tower.defense?.tier3 || 0) * 7;
+    const baseBarrierDef = 25 + gateLevel * 2 + (tower.defense?.tier3 || 0) * 10;
     const heroDefBonus = barrierHero ? Math.round(barrierHero.stats.def * 0.5) : 0;
-    const barrierDef = baseBarrierDef + heroDefBonus;
+    let barrierDef = baseBarrierDef + heroDefBonus;
+    if (equippedBarrierModule?.id === 'thorn_reflect') {
+      barrierDef = Math.max(10, Math.round(barrierDef * 0.90));
+    }
 
-    // 2. 좌/우 전술 타워: 기본 400 HP + 게이트(+100/Lv)/연구치
-    const baseTurretHp = 400 + gateLevel * 100 + totalTowerLv * 105;
-    const baseTurretDef = 20 + gateLevel * 2 + (tower.defense?.tier1 || 0) * 4;
+    // 2. 좌/우 전술 타워: 기본 400 HP + 게이트(+100/Lv)/연구치(+126/총Lv)
+    const baseTurretHp = 400 + gateLevel * 100 + totalTowerLv * 126;
+    const baseTurretDef = 20 + gateLevel * 2 + (tower.defense?.tier1 || 0) * 5;
 
     return {
       barrierMaxHp,
@@ -9862,6 +9880,7 @@ export class GameManager {
       barrierHero,
       leftTurretHero,
       rightTurretHero,
+      equippedBarrierModule,
     };
   }
 
@@ -10071,7 +10090,10 @@ export class GameManager {
             attack: { tier1: Math.min(3, Math.max(1, gateLv - 5)), tier2: Math.min(3, Math.max(0, gateLv - 6)), tier3: 0 },
             defense: { tier1: Math.min(3, Math.max(1, gateLv - 5)), tier2: Math.min(3, Math.max(0, gateLv - 6)), tier3: 0 },
             utility: { tier1: Math.min(3, Math.max(1, gateLv - 5)), tier2: Math.min(3, Math.max(0, gateLv - 6)), tier3: 0 },
-          }
+          },
+          leftTurretMode: 'balanced',
+          rightTurretMode: 'barrier_regen',
+          barrierModule: gateLv >= 8 ? { id: 'aether_overcharge', level: 1 } : null,
         });
       }
     } catch (_) {}
@@ -10092,6 +10114,9 @@ export class GameManager {
         defense: { tier1: number; tier2: number; tier3: number };
         utility: { tier1: number; tier2: number; tier3: number };
       };
+      leftTurretMode?: LeftTurretMode;
+      rightTurretMode?: RightTurretMode;
+      barrierModule?: EquippedBarrierModule | null;
       statMultiplier: number;
       gold: number;
       wood: number;
@@ -10119,6 +10144,9 @@ export class GameManager {
           defense: { tier1: 1, tier2: 0, tier3: 0 },
           utility: { tier1: 0, tier2: 0, tier3: 0 },
         },
+        leftTurretMode: 'balanced',
+        rightTurretMode: 'barrier_regen',
+        barrierModule: null,
         statMultiplier: 0.85,
         gold: 35000, wood: 22000, stone: 18000, iron: 12000, food: 16000, ether: 2500,
         bonusLoot: { herb: 80, leather: 80, coal: 60, crystal: 10, void_shard: 5 },
@@ -10139,6 +10167,9 @@ export class GameManager {
           defense: { tier1: 3, tier2: 1, tier3: 1 },
           utility: { tier1: 1, tier2: 1, tier3: 1 },
         },
+        leftTurretMode: 'balanced',
+        rightTurretMode: 'barrier_regen',
+        barrierModule: { id: 'aether_overcharge', level: 1 },
         statMultiplier: 0.95,
         gold: 150000, wood: 75000, stone: 60000, iron: 45000, food: 65000, ether: 18000,
         bonusLoot: { silk: 350, crystal: 30, void_shard: 20, leather: 250 },
@@ -10159,6 +10190,9 @@ export class GameManager {
           defense: { tier1: 3, tier2: 2, tier3: 2 },
           utility: { tier1: 2, tier2: 2, tier3: 2 },
         },
+        leftTurretMode: 'balanced',
+        rightTurretMode: 'sanctuary_heal',
+        barrierModule: { id: 'thorn_reflect', level: 1 },
         statMultiplier: 1.0,
         gold: 50000, wood: 35000, stone: 30000, iron: 25000, food: 25000, ether: 4000,
         bonusLoot: { iron: 200, wood: 200, coal: 150 },
@@ -10179,6 +10213,9 @@ export class GameManager {
           defense: { tier1: 1, tier2: 1, tier3: 1 },
           utility: { tier1: 5, tier2: 2, tier3: 5 },
         },
+        leftTurretMode: 'focus_bombard',
+        rightTurretMode: 'fortress_guard',
+        barrierModule: { id: 'phase_cloak', level: 1 },
         statMultiplier: 1.05,
         gold: 55000, wood: 30000, stone: 20000, iron: 22000, food: 20000, ether: 5000,
         bonusLoot: { leather: 280, silk: 260, suffix_stone: 22 },
@@ -10187,7 +10224,7 @@ export class GameManager {
         name: '독사 군단 역병 요새',
         ownerNickname: '독주술사 베놈',
         guildName: '부식의 만드라고라',
-        defenseConcept: '🧪 맹독 부식 (14% DoT 지속 피해)',
+        defenseConcept: '🧪 맹독 부식 (18% DoT 지속 피해)',
         gateLevel: 8,
         bonfireLevel: 7,
         heroLevelRange: [42, 46],
@@ -10199,6 +10236,9 @@ export class GameManager {
           defense: { tier1: 2, tier2: 2, tier3: 1 },
           utility: { tier1: 3, tier2: 3, tier3: 2 },
         },
+        leftTurretMode: 'focus_bombard',
+        rightTurretMode: 'fortress_guard',
+        barrierModule: { id: 'nano_matrix', level: 1 },
         statMultiplier: 1.10,
         gold: 52000, wood: 35000, stone: 25000, iron: 24000, food: 30000, ether: 4200,
         bonusLoot: { bone: 300, herb: 320, crystal: 20 },
@@ -10219,6 +10259,9 @@ export class GameManager {
           defense: { tier1: 2, tier2: 5, tier3: 4 },
           utility: { tier1: 4, tier2: 4, tier3: 2 },
         },
+        leftTurretMode: 'slow_field',
+        rightTurretMode: 'fortress_guard',
+        barrierModule: { id: 'aether_overcharge', level: 2 },
         statMultiplier: 1.10,
         gold: 58000, wood: 25000, stone: 22000, iron: 20000, food: 25000, ether: 9500,
         bonusLoot: { crystal: 45, void_shard: 25, silk: 200 },
@@ -10239,6 +10282,9 @@ export class GameManager {
           defense: { tier1: 5, tier2: 4, tier3: 5 },
           utility: { tier1: 2, tier2: 1, tier3: 1 },
         },
+        leftTurretMode: 'balanced',
+        rightTurretMode: 'barrier_regen',
+        barrierModule: { id: 'thorn_reflect', level: 2 },
         statMultiplier: 1.20,
         gold: 62000, wood: 35000, stone: 65000, iron: 52000, food: 25000, ether: 4500,
         bonusLoot: { coal: 220, stone: 500, iron: 400, prefix_stone: 20 },
@@ -10259,6 +10305,9 @@ export class GameManager {
           defense: { tier1: 1, tier2: 1, tier3: 1 },
           utility: { tier1: 3, tier2: 1, tier3: 1 },
         },
+        leftTurretMode: 'focus_bombard',
+        rightTurretMode: 'sanctuary_heal',
+        barrierModule: { id: 'overload_nova', level: 2 },
         statMultiplier: 1.15,
         gold: 68000, wood: 40000, stone: 30000, iron: 58000, food: 32000, ether: 4000,
         bonusLoot: { coal: 300, iron: 500, crystal: 25, void_shard: 15 },
@@ -10279,6 +10328,9 @@ export class GameManager {
           defense: { tier1: 4, tier2: 3, tier3: 4 },
           utility: { tier1: 4, tier2: 5, tier3: 3 },
         },
+        leftTurretMode: 'slow_field',
+        rightTurretMode: 'sanctuary_heal',
+        barrierModule: { id: 'phase_cloak', level: 2 },
         statMultiplier: 1.20,
         gold: 80000, wood: 45000, stone: 40000, iron: 35000, food: 35000, ether: 12000,
         bonusLoot: { void_shard: 45, crystal: 50, prefix_stone: 30, suffix_stone: 30 },
@@ -10299,6 +10351,9 @@ export class GameManager {
           defense: { tier1: 5, tier2: 5, tier3: 4 },
           utility: { tier1: 4, tier2: 4, tier3: 4 },
         },
+        leftTurretMode: 'balanced',
+        rightTurretMode: 'barrier_regen',
+        barrierModule: { id: 'nano_matrix', level: 3 },
         statMultiplier: 1.35,
         gold: 110000, wood: 80000, stone: 75000, iron: 65000, food: 60000, ether: 16000,
         bonusLoot: { crystal: 60, void_shard: 40, prefix_stone: 35, suffix_stone: 35 },
@@ -10319,6 +10374,9 @@ export class GameManager {
           defense: { tier1: 5, tier2: 5, tier3: 4 },
           utility: { tier1: 5, tier2: 5, tier3: 5 },
         },
+        leftTurretMode: 'slow_field',
+        rightTurretMode: 'fortress_guard',
+        barrierModule: { id: 'aether_overcharge', level: 3 },
         statMultiplier: 1.40,
         gold: 135000, wood: 90000, stone: 85000, iron: 75000, food: 70000, ether: 22000,
         bonusLoot: { crystal: 75, void_shard: 55, prefix_stone: 40, suffix_stone: 40 },
@@ -10339,6 +10397,9 @@ export class GameManager {
           defense: { tier1: 5, tier2: 5, tier3: 5 },
           utility: { tier1: 5, tier2: 5, tier3: 5 },
         },
+        leftTurretMode: 'focus_bombard',
+        rightTurretMode: 'fortress_guard',
+        barrierModule: { id: 'overload_nova', level: 3 },
         statMultiplier: 1.45,
         gold: 165000, wood: 100000, stone: 95000, iron: 85000, food: 80000, ether: 26000,
         bonusLoot: { crystal: 90, void_shard: 70, prefix_stone: 50, suffix_stone: 50 },
@@ -10427,6 +10488,9 @@ export class GameManager {
         avatarIcon: arch.avatarIcon,
         isBot: true, // 🤖 봇!
         tacticalTower: arch.tacticalTower,
+        leftTurretMode: arch.leftTurretMode || 'balanced',
+        rightTurretMode: arch.rightTurretMode || 'barrier_regen',
+        barrierModule: arch.barrierModule ?? null,
         defenseConcept: arch.defenseConcept,
       });
 
@@ -10656,6 +10720,128 @@ export class GameManager {
     this.saveGame();
 
     return { success: true, message: `${branchNames[branch]} ${tierNames[tier]} 연구 완료 (Lv.${currentLv + 1})` };
+  }
+
+  /** 보유 성벽 코어 모듈 상태 반환 (null-safe 보장) */
+  public getBarrierModules(): Partial<Record<BarrierModuleId, BarrierModuleProgress>> {
+    if (!this.invasionState.barrierModules) {
+      this.invasionState.barrierModules = {};
+    }
+    return this.invasionState.barrierModules;
+  }
+
+  /** 현재 장착 중인 성벽 코어 모듈 반환 */
+  public getEquippedBarrierModule(): EquippedBarrierModule | null {
+    const modId = this.invasionState.defenseDeck?.barrierModuleId;
+    if (!modId) return null;
+    const progress = this.getBarrierModules()[modId];
+    if (!progress?.unlocked) return null;
+    return {
+      id: modId,
+      level: (progress.level || 1) as 1 | 2 | 3,
+    };
+  }
+
+  /** 성벽 코어 모듈 제작 (Lv.0 -> Lv.1) 또는 오버클럭 강화 (Lv.1 -> 2 -> 3) */
+  public craftOrUpgradeBarrierModule(id: BarrierModuleId): {
+    success: boolean;
+    message: string;
+    newLevel?: 1 | 2 | 3;
+  } {
+    const modules = this.getBarrierModules();
+    const cur = modules[id];
+    const currentLv = cur?.unlocked ? (cur.level || 1) : 0;
+
+    if (currentLv >= 3) {
+      return { success: false, message: '이미 최고 오버클럭 단계(Lv.3)에 도달했습니다.' };
+    }
+
+    const cost = getBarrierModuleCost(id, currentLv);
+    const resNames: Record<string, string> = {
+      gold: '골드 🪙',
+      ether: '에테르 ✨',
+      crystal: '마법 수정 🔮',
+      void_shard: '공허 파편 🌌',
+      wood: '목재 🪵',
+      stone: '석재 🪨',
+      iron: '철광석 ⚙️',
+      food: '식량 🍖',
+      herb: '약초 🌿',
+      leather: '가죽 🧱',
+      silk: '실크 🧵',
+      coal: '석탄 ⚫',
+      bone: '뼈 🦴',
+    };
+
+    for (const [resKey, amt] of Object.entries(cost)) {
+      const owned = this.resources[resKey as keyof GameResources] || 0;
+      if (owned < (amt || 0)) {
+        return {
+          success: false,
+          message: `자원이 부족합니다: ${resNames[resKey] || resKey} 필요량(${amt}) > 보유량(${owned})`,
+        };
+      }
+    }
+
+    for (const [resKey, amt] of Object.entries(cost)) {
+      if (amt && amt > 0) {
+        this.modifyResource(resKey as keyof GameResources, -amt);
+      }
+    }
+
+    const nextLv = (currentLv + 1) as 1 | 2 | 3;
+    modules[id] = { unlocked: true, level: nextLv };
+
+    // 장착된 모듈이 없으면 자동 장착
+    const deck = this.getDefenseDeck().deck;
+    if (!deck.barrierModuleId) {
+      deck.barrierModuleId = id;
+      this.invasionState.defenseDeck = {
+        ...deck,
+        barrierModuleId: id,
+      };
+    }
+
+    const meta = BARRIER_MODULES[id];
+    this.addLog(
+      `🔮 [성벽 코어 모듈 ${currentLv === 0 ? '제작' : '강화'}] ${meta.icon} ${meta.name} Lv.${nextLv} 완성!`,
+      'reward'
+    );
+    this.emit('invasionUpdated', this.invasionState);
+    this.emit('resourcesUpdated', this.resources);
+    this.emit('defenseDeckChanged');
+    this.emit('update');
+    this.saveGame();
+
+    return {
+      success: true,
+      message: `${meta.name} Lv.${nextLv} ${currentLv === 0 ? '제작' : '오버클럭 강화'} 완료!`,
+      newLevel: nextLv,
+    };
+  }
+
+  /** 성벽 코어 모듈 장착 또는 해제 (전투 외 무료 스왑) */
+  public equipBarrierModule(id: BarrierModuleId | null): { success: boolean; message: string } {
+    if (id !== null) {
+      const progress = this.getBarrierModules()[id];
+      if (!progress?.unlocked) {
+        return { success: false, message: '먼저 해당 성벽 코어 모듈을 제작해 해금해야 합니다.' };
+      }
+    }
+
+    const { deck } = this.getDefenseDeck();
+    this.setDefenseDeck({
+      ...deck,
+      barrierModuleId: id,
+    });
+    this.emit('invasionUpdated', this.invasionState);
+    this.emit('update');
+
+    if (id === null) {
+      return { success: true, message: '성벽 코어 모듈 장착을 해제했습니다.' };
+    }
+    const meta = BARRIER_MODULES[id];
+    return { success: true, message: `${meta.icon} ${meta.name} 장착 완료!` };
   }
 
   /** 내 영지 차원 보호막(Peace Shield) 활성화 (시간 단위) */

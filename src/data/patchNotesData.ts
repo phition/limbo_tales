@@ -21,10 +21,62 @@ export interface PatchNoteRelease {
 export const PATCH_NOTES_DATA: Record<'ko' | 'en' | 'ja', PatchNoteRelease[]> = {
   ko: [
     {
+      version: 'v1.1.7',
+      title: 'V.1.1.7 정식 업데이트 패치노트',
+      badge: 'v1.1.7',
+      isLatest: true,
+      categories: [
+        {
+          icon: '🗼',
+          title: '전술 타워 연구 강화 · 계통 마스터리(Lv.10/Lv.15) & 교차 시너지 4종',
+          color: '#ffd54f',
+          bullets: [
+            {
+              title: '전술 타워 9종 연구 효과 10%~30% 상향',
+              desc: '공격·방어·보조 계통의 각 단계별 연구 수치를 10%~30% 상향 조정해 영지 방어전 및 타워 육성 체감을 크게 높였습니다.'
+            },
+            {
+              title: '계통별 Lv.10 / Lv.15 마스터리 6종 & 교차 연구 시너지 4종 도입',
+              desc: '공격(3턴 2연타·DoT 방깎/피증), 방어(비상 프로토콜·포탑 보호막), 보조(피버 재밍·5R 광역 MP 소실 및 쿨타임 지연) 마스터리와 열충격·면역 붕괴·에테르 역류·방주 삼위일체 시너지를 전투 및 연구실 UI에 반영했습니다.'
+            }
+          ]
+        },
+        {
+          icon: '⚙️',
+          title: '능동형 포탑 작전모드 커스터마이징 & 48전술 8대 타입 실전 차별화',
+          color: '#80deea',
+          bullets: [
+            {
+              title: '좌/우측 포탑 작전모드 6종 설정 & AI 행동 분기',
+              desc: '방어 거점 설정에서 좌측 포탑(집중 포격·감속 역장·균형) 및 우측 포탑(보호막 수복·성역 치유·요새 수호) 모드를 자유롭게 지정하고 실전 포탑 AI와 12종 봇 아키타입에 연동했습니다.'
+            },
+            {
+              title: '48종 공성·수성 전술(8대 tacticalType) 고유 전투 메커니즘 적용',
+              desc: '돌파·포격·EMP·폭딜·유지·성벽 수리·포탑 부스트·가시 반격 등 8가지 전술 타입별로 방어 관통, 연쇄 포격, 쿨타임 지연, 가속 버스트, 정화/회복, 가시 반사 효과가 차별 발동합니다.'
+            }
+          ]
+        },
+        {
+          icon: '🛡️',
+          title: '성벽 코어 모듈 5종 커스터마이징 & 정찰 위상 스캔',
+          color: '#69f0ae',
+          bullets: [
+            {
+              title: '1슬롯 성벽 코어 모듈 5종 Lv.1~Lv.3 제작·강화·무료 교체',
+              desc: '가시 반사·에테르 과충전·위상 은폐·나노 수복 매트릭스·과부하 노바 모듈을 제작하고 강화해 성벽에 장착할 수 있습니다.'
+            },
+            {
+              title: '위상 은폐막 정찰 위장 & 5,000G 위상 스캔 해제',
+              desc: '위상 은폐막이 장착된 적 영지는 정찰 창에서 수치가 위장 표시되며, 5,000G 위상 스캔으로 세부 구성을 즉시 해독할 수 있습니다.'
+            }
+          ]
+        }
+      ]
+    },
+    {
       version: 'v1.1.6',
       title: 'V.1.1.6 정식 업데이트 패치노트',
       badge: 'v1.1.6',
-      isLatest: true,
       categories: [
         {
           icon: '📋',
@@ -492,10 +544,62 @@ export const PATCH_NOTES_DATA: Record<'ko' | 'en' | 'ja', PatchNoteRelease[]> = 
   ],
   en: [
     {
+      version: 'v1.1.7',
+      title: 'V.1.1.7 Official Update Patch Notes',
+      badge: 'v1.1.7',
+      isLatest: true,
+      categories: [
+        {
+          icon: '🗼',
+          title: 'Tactical Tower Buffs, Branch Masteries (Lv.10/Lv.15) & 4 Cross Synergies',
+          color: '#ffd54f',
+          bullets: [
+            {
+              title: '10%–30% Scaling Buffs Across All 9 Tactical Tower Tech Nodes',
+              desc: 'Boosted per-level effects across Attack, Defense, and Utility tower branches by 10% to 30% for stronger fortress scaling.'
+            },
+            {
+              title: '6 Branch Masteries & 4 Cross-Tech Synergies Integrated Into Combat',
+              desc: 'Added Lv.10/Lv.15 masteries (3-turn double volley, DoT DEF shred/amp, emergency protocol, synced turret shields, fever jamming, R5 AoE MP drain & CD delay) plus Thermal Shock, Immune Collapse, Ether Reflux, and Ark Trinity synergies.'
+            }
+          ]
+        },
+        {
+          icon: '⚙️',
+          title: 'Active Turret Operation Modes & 48 Tactics (8 Types) Differentiation',
+          color: '#80deea',
+          bullets: [
+            {
+              title: 'Configurable Left/Right Turret Modes (6 Presets)',
+              desc: 'Customize Left Turret (Focus Bombard, Slow Field, Balanced) and Right Turret (Barrier Regen, Sanctuary Heal, Fortress Guard) in Defense Settings, fully wired into turret combat AI and 12 bot archetypes.'
+            },
+            {
+              title: 'Distinct Combat Effects for All 8 Tactical Types Across 48 Tactics',
+              desc: 'Differentiated breach, bombard, EMP, burst, sustain, barrier_repair, turret_boost, and counter tactics in both player siege fever and enemy defense fever.'
+            }
+          ]
+        },
+        {
+          icon: '🛡️',
+          title: 'Barrier Core Module Customization (5 Modules) & Phase Scan',
+          color: '#69f0ae',
+          bullets: [
+            {
+              title: 'Craft, Upgrade (Lv.1–Lv.3) & Free-Swap 5 Barrier Core Modules',
+              desc: 'Added Thorn Reflect (with -10% DEF tradeoff), Aether Overcharge, Phase Cloak, Nano Matrix, and Overload Nova modules to the Barrier slot.'
+            },
+            {
+              title: 'Scout Masking & 5,000G Phase Scan Countermeasure',
+              desc: 'Targets equipped with Phase Cloak mask fortress details as Lv.? / ??? in Scouting until revealed via a 5,000G Phase Scan.'
+            }
+          ]
+        }
+      ]
+    },
+    {
       version: 'v1.1.6',
       title: 'V.1.1.6 Official Update Patch Notes',
       badge: 'v1.1.6',
-      isLatest: true,
       categories: [
         {
           icon: '📋',
@@ -948,10 +1052,62 @@ export const PATCH_NOTES_DATA: Record<'ko' | 'en' | 'ja', PatchNoteRelease[]> = 
   ],
   ja: [
     {
+      version: 'v1.1.7',
+      title: 'V.1.1.7 正式アップデート パッチノート',
+      badge: 'v1.1.7',
+      isLatest: true,
+      categories: [
+        {
+          icon: '🗼',
+          title: '戦術タワー研究強化・系統マスタリー(Lv.10/Lv.15)＆交差シナジー4種導入',
+          color: '#ffd54f',
+          bullets: [
+            {
+              title: '戦術タワー9種の研究効果を10%〜30%上方修正',
+              desc: '攻撃・防御・補助系統における各研究段階の効果を10%〜30%引き上げ、防衛拠点の育成体感を強化しました。'
+            },
+            {
+              title: '系統別Lv.10/Lv.15マスタリー6種＆交差シナジー4種を実装',
+              desc: '攻撃(3T毎2連撃・DoT防御減少/被ダメ増加)、防御(緊急プロトコル・砲塔シールド)、補助(フィーバージャミング・5R全体MP減少＆CT延長)および熱衝撃・免疫崩壊・エーテル逆流・方舟三位一体を実装しました。'
+            }
+          ]
+        },
+        {
+          icon: '⚙️',
+          title: '能動型砲塔作戦モード＆48戦術(8タイプ)の実戦差別化',
+          color: '#80deea',
+          bullets: [
+            {
+              title: '左右砲塔の作戦モード6種カスタマイズ＆AI行動分岐',
+              desc: '防衛設定で左砲塔(集中砲撃・減速力場・均衡運用)と右砲塔(障壁修復・聖域治癒・要塞守護)を選択でき、戦闘AIと12種ボット構成へ反映しました。'
+            },
+            {
+              title: '48種の攻城・守城戦術(8大tacticalType)固有メカニズム反映',
+              desc: '突破・砲撃・EMP・爆裂・維持・障壁修復・砲塔ブースト・棘反撃の各系統ごとに専用戦闘効果が発動するよう差別化しました。'
+            }
+          ]
+        },
+        {
+          icon: '🛡️',
+          title: '障壁コアモジュール5種カスタマイズ＆偵察位相スキャン',
+          color: '#69f0ae',
+          bullets: [
+            {
+              title: '1スロット障壁コアモジュール5種(Lv.1〜Lv.3)製作・強化・無料換装',
+              desc: '棘反射・エーテル過充電・位相隠蔽・ナノ修復マトリックス・過負荷ノヴァを製作・強化して防壁スロットに装着できます。'
+            },
+            {
+              title: '位相隠蔽膜の偵察偽装＆5,000G位相スキャン解除',
+              desc: '位相隠蔽膜を装着した領地は偵察画面でLv.?/???と表示され、5,000Gの位相スキャンで詳細を解読できます。'
+            }
+          ]
+        }
+      ]
+    },
+    {
       version: 'v1.1.6',
       title: 'V.1.1.6 正式アップデート パッチノート',
       badge: 'v1.1.6',
-      isLatest: true,
       categories: [
         {
           icon: '📋',
