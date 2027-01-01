@@ -1,76 +1,114 @@
 {
   "rules": {
+    ".read": false,
+    ".write": false,
     "users": {
-      ".read": true,
+      ".read": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
       "$uid": {
-        "profile": {
-          ".read": true,
-          ".write": true
-        },
-        "progress": {
-          ".read": true,
-          ".write": true
-        },
-        "ping": {
-          ".read": true,
-          ".write": true
-        }
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "callsigns": {
+      ".read": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && (!newData.exists() || newData.val() === auth.uid)))"
+      }
+    },
+    "arena_leaderboard": {
+      ".read": true,
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      ".indexOn": [
+        "rating"
+      ],
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.child('rating').isNumber() && newData.child('rating').val() >= 0 && newData.child('rating').val() <= 100000"
+      }
+    },
+    "recent_active_users": {
+      ".read": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      ".indexOn": [
+        "lastActiveAt"
+      ],
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
       }
     },
     "system_stats": {
       ".read": true,
-      ".write": true
-    },
-    "recent_active_users": {
-      ".read": true,
-      ".write": true,
-      ".indexOn": ["lastActiveAt"]
-    },
-    "callsigns": {
-      ".read": true,
-      ".write": true
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      "arenaTiers": {
+        "$tier": {
+          ".write": "auth != null && newData.isNumber() && newData.val() >= 0 && (data.exists() ? (newData.val() - data.val() <= 1 && data.val() - newData.val() <= 1) : newData.val() <= 1)"
+        }
+      },
+      "$counter": {
+        ".write": "auth != null && newData.isNumber() && newData.val() >= 0 && (data.exists() ? (newData.val() - data.val() <= 1 && data.val() - newData.val() <= 1) : newData.val() <= 1)"
+      }
     },
     "guestbook": {
       ".read": true,
-      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
-      ".indexOn": ["createdAt"]
-    },
-    "arena_leaderboard": {
-      ".read": true,
-      ".write": true,
-      ".indexOn": ["rating"]
-    },
-    "arena_edict": {
-      ".read": true,
-      ".write": true
-    },
-    "world_boss": {
-      ".read": true,
-      ".write": true,
-      "nemesis": {
-        ".read": true,
-        ".write": true
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      ".indexOn": [
+        "createdAt"
+      ],
+      "$msg": {
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || data.child('createdAt').val() < now - 86400000)))",
+        ".validate": "newData.child('uid').val() === auth.uid && newData.child('authorName').isString() && newData.child('authorName').val().length <= 60 && newData.child('content').isString() && newData.child('content').val().length > 0 && newData.child('content').val().length <= 300 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 300000"
       }
     },
     "dungeon_recent_visits": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))",
+      ".indexOn": [
+        "timestamp"
+      ],
+      "$uid": {
+        ".write": "(auth != null && auth.uid === $uid) || $uid.beginsWith('guest_')",
+        ".validate": "newData.child('timestamp').isNumber() && newData.child('timestamp').val() <= now + 300000"
+      }
+    },
+    "commander_attack_notices": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$notice": {
+          ".write": "auth != null && !data.exists() && newData.exists()"
+        }
+      }
+    },
+    "world_boss": {
+      "nemesis": {
+        ".read": true,
+        ".write": "(auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))) || (auth != null && newData.exists())",
+        ".validate": "newData.child('currentBossHp').isNumber() && newData.child('currentBossHp').val() >= 0"
+      }
     },
     "game_data": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))"
+    },
+    "arena_edict": {
+      ".read": true,
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))"
     },
     "encyclopedia_data": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))"
     },
     "app_version": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))"
     },
     "system_config": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null && (auth.uid === 'oiTgwYUgTBSNsuLo0rNt5jg7d423' || (auth.token.email_verified === true && auth.token.email.matches(/@bumpcat[.]net$/i)))"
     }
   }
 }

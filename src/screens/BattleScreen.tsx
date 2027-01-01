@@ -25,7 +25,7 @@ import { getSkillTags, getTriggerableCombos, isComboReadyForMonster, isComboRead
 import { CustomAssetService } from '../services/CustomAssetService';
 import { GameDataService } from '../services/GameDataService';
 import { useCustomAssetVersion } from '../hooks/useCustomAssetVersion';
-import { getHeroEquippedBossSet, getWeaponTrait, detectWeaponType } from '../data/equipment';
+import { getHeroEquippedBossSet, getWeaponTrait, detectWeaponType, getEquipmentEnhanceLevel } from '../data/equipment';
 import { FeverBadgeType, FeverSynergyResult } from '../types/fever';
 import { evaluateFeverSynergy } from '../utils/feverUtils';
 import { FeverGaugeBar } from '../components/FeverGaugeBar';
@@ -1048,6 +1048,8 @@ export const BattleScreen: React.FC = () => {
   const isProcessingRef = useRef(false);
   const battleEndedRef = useRef(false);
   const turnSkippedRef = useRef(false);
+  const actionDoneRef = useRef(false); // 현재 턴의 행동이 끝났는지 (복원 시 같은 유닛이 다시 행동하는 문제 방지)
+  const advanceTurnRef = useRef<() => void>(() => {});
   const [heroCooldowns, setHeroCooldowns] = useState<Record<string, number>>({});
   const heroCooldownsRef = useRef<Record<string, number>>({});
   const [showLootModal, setShowLootModal] = useState(false);
@@ -1071,7 +1073,8 @@ export const BattleScreen: React.FC = () => {
         return true;
       }
       if (showBossCutscene) {
-        setShowBossCutscene(false);
+        // 화면만 닫으면 전투가 시작되지 않으므로 건너뛰기와 같은 완료 처리를 호출
+        handleBossCutsceneComplete();
         return true;
       }
       return false;
@@ -1839,7 +1842,7 @@ export const BattleScreen: React.FC = () => {
       // 🚀 복원 전투 참여 몬스터 및 초상화 인메모리 사전 캐싱
       try {
         const combatImages: (string | undefined)[] = [];
-        restoredMonsters.forEach(m => {
+        restoredMonsters.forEach((m: any) => {
           const def = MONSTERS[m.data.id];
           const custom = CustomAssetService.getInstance().getMonsterOverride(m.data.id);
           combatImages.push(custom || def?.imagePath || m.data.imagePath);
@@ -1878,6 +1881,11 @@ export const BattleScreen: React.FC = () => {
             h.currentHp = sp.currentHp;
             h.currentMp = sp.currentMp;
             if (Array.isArray(sp.statusEffects)) h.statusEffects = sp.statusEffects;
+            if (sp.currentHp <= 0) {
+              h.deathCountdown = sp.deathCountdown;
+              h.isDead = !!sp.isDead;
+              h.isPermanentlyDead = !!sp.isPermanentlyDead;
+            }
           }
         });
         gm.emit('partyUpdated');
@@ -1897,6 +1905,17 @@ export const BattleScreen: React.FC = () => {
 
       SoundManager.getInstance().playBgm(hasBoss ? 'boss' : 'battle');
       gm.addLog(`🔄 [전투 재개] 중단되었던 전투 세션(턴 ${battleSnap.turnIdx + 1})을 이어서 진행합니다.`, 'system');
+      if (battleSnap.actionDone) {
+        // 행동을 마친 직후 중단된 턴이면 같은 유닛이 다시 행동하지 않고 다음 턴으로 진행
+        actionDoneRef.current = true;
+        isProcessingRef.current = true;
+        setIsProcessing(true);
+        setTimeout(() => {
+          isProcessingRef.current = false;
+          setIsProcessing(false);
+          advanceTurnRef.current();
+        }, 300);
+      }
       return;
     }
 
@@ -2073,7 +2092,7 @@ export const BattleScreen: React.FC = () => {
     // 🛡️ [방어구 강화 에테르 방벽 시스템] 1강당 최대 HP의 2% 에테르 방벽 자동 전개 (10강 = 최대 HP의 20% 보호막)
     party.forEach(h => {
       const armor = h.equipment?.armor;
-      const armorEnhance = armor?.enhanceLevel || 0;
+      const armorEnhance = getEquipmentEnhanceLevel(armor);
       if (armorEnhance > 0 && h.currentHp > 0) {
         const barrierPct = armorEnhance * 0.02; // 1강당 2% (10강 = 20%)
         const barrierAmt = Math.max(1, Math.round(h.maxHp * barrierPct));
@@ -2222,6 +2241,8 @@ export const BattleScreen: React.FC = () => {
         const isPvp = !!gm.isEncounterPvP;
         const visitorRec = gm.encounterVisitorRecord;
 
+        // 정산 직후 저장되는 데이터에 처치한 편대가 남으면 새로고침으로 보상을 반복 획득할 수 있으므로 먼저 비움
+        gm.currentMonsters = [];
         const res = gm.claimSquadBattleRewards(currentMonsters.map(m => m.data));
 
         if (isPvp) {
@@ -2325,6 +2346,7 @@ export const BattleScreen: React.FC = () => {
       targetedMonsterIdx,
       turnQueue: q,
       turnIdx: currentIdx,
+      actionDone: actionDoneRef.current,
       heroCooldowns: heroCooldownsRef.current,
       isAutoBattle: isAutoBattleRef.current,
       isBossBattle,
@@ -2336,6 +2358,9 @@ export const BattleScreen: React.FC = () => {
         maxHp: h.maxHp,
         maxMp: h.maxMp,
         statusEffects: h.statusEffects || [],
+        deathCountdown: h.deathCountdown,
+        isDead: h.isDead,
+        isPermanentlyDead: h.isPermanentlyDead,
       }))
     });
   }, [gm, targetedMonsterIdx, isBossBattle]);
@@ -2436,10 +2461,51 @@ export const BattleScreen: React.FC = () => {
       attempts++;
     }
 
+    actionDoneRef.current = false;
     turnIdxRef.current = nextIdx;
     setTurnIdx(nextIdx);
     persistBattleSnapshot(nextIdx);
   }, [persistBattleSnapshot, gm, checkBattleOutcome]);
+  advanceTurnRef.current = advanceTurn;
+
+  // 💖 쓰러지는 순간의 생존 효과(사선의 맹세 → 발키리 부활 → 영혼 등대)를 한 번 시도. 살아나면 true
+  const tryPreventDeath = (hero: Mercenary): boolean => {
+    if (hero.currentHp > 0) return true;
+    if (hero.isPermanentlyDead || hero.deathCountdown !== undefined) return false;
+    if (!endureUsedRef.current[hero.id] && gm.party.some(p => p.id !== hero.id && p.currentHp > 0 && gm.getBond(hero.id, p.id) >= 120)) {
+      endureUsedRef.current[hero.id] = true;
+      hero.currentHp = 1;
+      SoundManager.getInstance().play('shield');
+      setTimeout(() => gm.addLog(`💖 [사선의 맹세] 동료들과 맺은 굳건한 맹세의 결속이 빛을 발하며, ${hero.name} 대원이 불굴의 투지로 죽음의 턱밑에서 버텨냅니다!`, 'story'), 0);
+      return true;
+    }
+    const isValkyrie = hero.classId === 'aegis_valkyrie' && !valkyrieReviveUsedRef.current[hero.id];
+    if (!isValkyrie && !gm.hasSoulLanternRevive) return false;
+    if (isValkyrie) {
+      valkyrieReviveUsedRef.current[hero.id] = true;
+      gm.party.forEach(h => { if (h.currentHp > 0) h.currentHp = h.maxHp; });
+      setTimeout(() => gm.addLog(`🕊️👑 [불멸의 수호] 발키리 ${hero.name}이(가) 쓰러지는 순간 기적의 빛으로 부활하며 생존 파티원의 상처를 치유했습니다!`, 'reward'), 0);
+    } else {
+      gm.hasSoulLanternRevive = false;
+      setTimeout(() => gm.addLog(`🕯️✨ [망령의 결속] 영혼 등대의 불사의 등불이 반응하여 사경에 빠진 ${hero.name} 대원을 즉시 소생시켰습니다! (HP 50% 회복)`, 'reward'), 0);
+    }
+    hero.currentHp = Math.max(1, Math.floor(hero.maxHp * 0.5));
+    hero.deathCountdown = undefined;
+    hero.isDead = false;
+    hero.isPermanentlyDead = false;
+    hero.statusEffects = [];
+    SoundManager.getInstance().play('heal');
+    setSkillCutIn({
+      id: String(Date.now()),
+      skillName: `${isValkyrie ? '🕊️ [불멸의 수호]' : '🕯️ [망령의 결속]'} ${hero.name} 기사회생!`,
+      icon: isValkyrie ? '🕊️👑' : '🕯️✨',
+      isEnemy: false,
+      bannerType: 'guard',
+      heroName: hero.name,
+      subText: isValkyrie ? '파티 전원 체력 100% 회복 및 자동 부활' : '영혼 등대의 불사의 등불로 1회 즉시 부활!'
+    });
+    return true;
+  };
 
   // ── 턴 시작 시 로직 (상태이상 발동 및 결빙/기절 행동불가 턴 스킵 완벽 제어) ──
   useEffect(() => {
@@ -2683,7 +2749,7 @@ export const BattleScreen: React.FC = () => {
         }
 
         // 💀 지속 피해(DoT)로 인해 체력이 0 이하가 되었을 때 즉시 사경(3턴) 진입
-        if (hero.currentHp <= 0 && hero.deathCountdown === undefined && !hero.isPermanentlyDead) {
+        if (hero.currentHp <= 0 && hero.deathCountdown === undefined && !hero.isPermanentlyDead && !tryPreventDeath(hero)) {
           hero.deathCountdown = 3;
           hero.isDead = true;
           logs.push(`💀 [사경 위기] ${hero.name} 대원이 지속 피해를 견디지 못하고 쓰러져 사경을 헤맵니다! (유예 3턴)`);
@@ -2812,7 +2878,9 @@ export const BattleScreen: React.FC = () => {
 
         if (logs.length > 0) gm.emit('partyUpdated');
 
-        if (hero.currentHp <= 0) {
+        // 발할라 워로드는 사경 중에도 행동하므로 턴을 넘기지 않음
+        const canActWhileDying = hero.classId === 'valhalla_warlord' && (hero.deathCountdown ?? 0) > 0 && !hero.isPermanentlyDead;
+        if (hero.currentHp <= 0 && !canActWhileDying) {
           hero.currentHp = 0;
           hero.statusEffects = [];
           triggerHaptic('heroDeath');
@@ -3024,7 +3092,7 @@ export const BattleScreen: React.FC = () => {
     const isNoCooldownSkill = isBasicOrEnchantBasic || isEnchantSkill || (skill !== 'basic' && (skill.cooldown ?? 0) === 0);
 
     let requiredMp = skill !== 'basic' ? gm.getSkillManaCost(skill.manaCost, undefined, hero) : 0;
-    if (skill !== 'basic' && hero.currentMp < requiredMp) {
+    if (skill !== 'basic' && hero.currentMp < requiredMp && !isChronoDoubleCastingRef.current) {
       gm.addLog(`MP가 부족합니다! (필요 MP: ${requiredMp}, 보유 MP: ${hero.currentMp})`, 'danger');
       return;
     }
@@ -3128,7 +3196,7 @@ export const BattleScreen: React.FC = () => {
       const isAoeAttack = (skill !== 'basic' && (
         skill.targetType === 'all_enemies' ||
         skill.id === 'duel_blade_waltz' ||
-        (skill.description && (
+        (skill.targetType !== 'single_enemy' && skill.description && (
           skill.description.includes('전체') ||
           skill.description.includes('모든 적') ||
           skill.description.includes('적 일렬') ||
@@ -3394,7 +3462,7 @@ export const BattleScreen: React.FC = () => {
         const isMultiTargetAttack = targetIds.length > 1 || (skill !== 'basic' && (
           skill.targetType === 'all_enemies' ||
           skill.id === 'duel_blade_waltz' ||
-          (Boolean(skill.description) && (
+          (skill.targetType !== 'single_enemy' && Boolean(skill.description) && (
             skill.description.includes('전체') ||
             skill.description.includes('모든 적') ||
             skill.description.includes('적 일렬') ||
@@ -3584,7 +3652,7 @@ export const BattleScreen: React.FC = () => {
           heroPiercePct = Math.min(100, Math.max(0, heroPiercePct));
 
           // 🗡️ [무기 강화 단계 비례 순수 피해율]: 1강당 1% (10강이면 10%의 순수 관통 피해)
-          const weaponEnhance = hero.equipment?.weapon?.enhanceLevel || 0;
+          const weaponEnhance = getEquipmentEnhanceLevel(hero.equipment?.weapon);
           const trueDmgRate = weaponEnhance * 0.01;
 
           const { actualDamage, absorbed, isBlock, isBlockedByDef, trueDamage } = calculateDamage(
@@ -4502,7 +4570,7 @@ export const BattleScreen: React.FC = () => {
           }
 
           // 🌌⚡ [공허 섬광보: 2턴간 회피율 40% 증가 및 은신 태세]
-          if (sid === 'void_phantom_flicker' || (sDesc.includes('공허 섬광보') && sDesc.includes('회피율'))) {
+          if (sid === 'void_phantom_flicker' || ((skill.description || '').includes('공허 섬광보') && (skill.description || '').includes('회피율'))) {
             applyStatusEffect(hero, {
               type: 'riposte',
               turnsLeft: 2,
@@ -4703,8 +4771,8 @@ export const BattleScreen: React.FC = () => {
           const partyDrainBonus = partyDrainBuff ? Math.round(partyDrainBuff.magnitude * 100) : 0;
           const warlordDrain = hero.classId === 'valhalla_warlord' ? 10 : 0;
           let skillDrainBonus = 0;
-          if (effectType === 'drain' || isDrainSkill || (skill !== 'basic' && (skill as any).drainPct)) {
-            if (skill !== 'basic' && (skill as any).drainPct) {
+          if (effectType === 'drain' || isDrainSkill || (skill as any).drainPct) {
+            if ((skill as any).drainPct) {
               skillDrainBonus = (skill as any).drainPct;
             } else {
               const drainMatch = (skill.description || '').match(/흡혈\s*(\d+)%|피해(?:량)?\s*(\d+)%\s*흡혈/);
@@ -4737,7 +4805,7 @@ export const BattleScreen: React.FC = () => {
           }
 
           // 💧 [마나 강탈 / MP 흡수 스킬 처리 (e.g. 밴시/종언의 제단 광신도/공허의 침식자)]
-          if (skill !== 'basic' && totalActualDamageDealt > 0) {
+          if (totalActualDamageDealt > 0) {
             const sDesc = (skill.description || '').toLowerCase();
             const mpStealMatch = sDesc.match(/mp\s*(\d+)\s*(?:흡수|강탈)|마나\s*(\d+)\s*(?:흡수|강탈)/);
             if (mpStealMatch) {
@@ -4971,7 +5039,7 @@ export const BattleScreen: React.FC = () => {
                   type: 'buff_hit' as any,
                   turnsLeft: 3,
                   totalTurns: 3,
-                  magnitude: feverSynergy!.hitRateBonus!,
+                  magnitude: feverSynergy!.hitRateBonus! * 100, // 명중 보정은 %p 단위
                   source: feverSynergy!.name
                 });
               });
@@ -5856,7 +5924,7 @@ export const BattleScreen: React.FC = () => {
                 type: 'buff_hit' as any,
                 turnsLeft: 3,
                 totalTurns: 3,
-                magnitude: feverSynergy!.hitRateBonus!,
+                magnitude: feverSynergy!.hitRateBonus! * 100, // 명중 보정은 %p 단위
                 source: feverSynergy!.name
               });
             });
@@ -5971,6 +6039,7 @@ export const BattleScreen: React.FC = () => {
         const nextLiveIdx = nextMonsters.findIndex(m => m.currentHp > 0);
         if (nextLiveIdx !== -1) setTargetedMonsterIdx(nextLiveIdx);
       }
+      actionDoneRef.current = true;
       persistBattleSnapshot();
 
       setTimeout(() => { logs.forEach(msg => gm.addLog(msg, 'reward')); }, 0);
@@ -6116,7 +6185,7 @@ export const BattleScreen: React.FC = () => {
                         // 🎯 [약점 추격 전용 타격 로직]
                         const pursuitRatio = weaknessAssistDef.ratio || 1.0;
                         const rawPursuitDmg = Math.max(1, Math.floor(effectiveAtk * pursuitRatio * (0.95 + Math.random() * 0.15)));
-                        const assistWeaponEnhance = assistHero.equipment?.weapon?.enhanceLevel || 0;
+                        const assistWeaponEnhance = getEquipmentEnhanceLevel(assistHero.equipment?.weapon);
                         const assistTrueDmgRate = assistWeaponEnhance * 0.01;
                         const { actualDamage: rawActualDamage, absorbed, isBlock, isBlockedByDef } = calculateDamage(
                           rawPursuitDmg,
@@ -6232,7 +6301,7 @@ export const BattleScreen: React.FC = () => {
                           const isCrit = Math.random() * 100 < gm.getCritChance(aStats.luck);
                           const critMult = 1.5;
                           const rawAssistDmg = Math.max(1, Math.floor(effectiveAtk * 0.80));
-                          const assistWeaponEnhance = assistHero.equipment?.weapon?.enhanceLevel || 0;
+                          const assistWeaponEnhance = getEquipmentEnhanceLevel(assistHero.equipment?.weapon);
                           const assistTrueDmgRate = assistWeaponEnhance * 0.01;
                           const { actualDamage: rawActualDamage, absorbed, isBlock, isBlockedByDef } = calculateDamage(
                             rawAssistDmg,
@@ -6831,7 +6900,7 @@ export const BattleScreen: React.FC = () => {
               const guardPct = getSynergyBuffMax(activeSyns, 'frontlineGuardPct');
               const isAegisGuardian = aliveFrontHero.classId === 'aegis_bastion' || hasAegisCover;
               // 이지스 바스티온은 고유 패시브로 상시 엄호, 일반 전열 영웅은 시너지의 전열 수호(엄호) 확률(25~50%) 판정
-              if (isAegisGuardian || (guardPct > 0 && Math.random() * 100 < guardPct)) {
+              if (isAegisGuardian || (guardPct > 0 && Math.random() < guardPct)) {
                 const effectiveGuardPct = 0.50;
                 guardSharedRawDmg = Math.max(1, Math.floor(rawDmg * effectiveGuardPct));
                 rawDmg = Math.max(1, rawDmg - guardSharedRawDmg);
@@ -7256,7 +7325,7 @@ export const BattleScreen: React.FC = () => {
             }
 
             guardedFrontHero.currentHp = Math.max(0, frontNewHp);
-            if (guardedFrontHero.currentHp <= 0) {
+            if (guardedFrontHero.currentHp <= 0 && !tryPreventDeath(guardedFrontHero)) {
               guardedFrontHero.isDead = true;
               if (guardedFrontHero.deathCountdown === undefined && !guardedFrontHero.isPermanentlyDead) {
                 guardedFrontHero.deathCountdown = 3;
@@ -7536,6 +7605,7 @@ export const BattleScreen: React.FC = () => {
           : `▶ 👾 ${monster.data.name} [${actionName}] ➔ ${hitReports.join(' | ')}`;
 
         gm.emit('partyUpdated');
+        actionDoneRef.current = true;
         persistBattleSnapshot();
         setTimeout(() => gm.addLog(logMsg, 'danger'), 0);
 
@@ -7589,6 +7659,12 @@ export const BattleScreen: React.FC = () => {
       battleEndedRef.current = true;
       setBattleEnded(true);
       gm.clearBattleSnapshot();
+      // 이번 전투에만 쓰이는 정보가 다음 전투로 넘어가지 않도록 정리
+      gm.currentMonsters = [];
+      gm.pendingEventBattleId = null;
+      gm.isDoppelgangerBattle = false;
+      gm.isEncounterPvP = false;
+      gm.encounterVisitorRecord = null;
 
       // 🛡️ 철수 성공 시 파티원 상태 정합성 보장: 생존 대원 사경/전사 플래그 해제 및 사경 대원 긴급 생환
       gm.party.forEach(h => {
@@ -7677,12 +7753,14 @@ export const BattleScreen: React.FC = () => {
           return;
         }
 
-        if (heroIdx >= 0 && gm.party[heroIdx].currentHp <= 0) {
+        const turnHero = heroIdx >= 0 ? gm.party[heroIdx] : null;
+        const canHeroAct = !!turnHero && (turnHero.currentHp > 0 || (turnHero.classId === 'valhalla_warlord' && (turnHero.deathCountdown ?? 0) > 0 && !turnHero.isPermanentlyDead));
+        if (heroIdx >= 0 && !canHeroAct) {
           advanceTurn();
           return;
         }
 
-        if (heroIdx >= 0 && aliveWithIndex.length > 0 && gm.party[heroIdx].currentHp > 0) {
+        if (heroIdx >= 0 && aliveWithIndex.length > 0 && canHeroAct) {
           const hero = gm.party[heroIdx];
           const hasCC = (hero.statusEffects || []).some(se => se.type === 'freeze' || se.type === 'stun');
           if (hasCC) {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { triggerHaptic } from '../utils/haptics';
 import { SoundManager } from '../managers/SoundManager';
 import { GameIcon } from './GameIcon';
+import { registerBackButtonHandler } from '../utils/nativeBridge';
 
 export type CraftActionType = 'forge' | 'enhance_equipment' | 'enchant_equipment' | 'craft_grimoire' | 'enhance_skill' | 'purify_equipment';
 
@@ -44,6 +45,12 @@ export const CraftProgressModal: React.FC<Props> = ({
   typeRef.current = type;
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+
+  // 진행 중 뒤로 가기로 결과를 취소하면 실패 비용을 피할 수 있으므로 끝날 때까지 막음
+  useEffect(() => {
+    if (!open) return;
+    return registerBackButtonHandler(() => true);
+  }, [open]);
 
   useEffect(() => {
     if (!open) {

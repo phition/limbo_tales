@@ -9,6 +9,7 @@ import {
   signInWithPopup,
   User
 } from 'firebase/auth';
+import { getWithTimeout } from '../utils/firebaseRead';
 import { ref, set, get, child, update, query, limitToLast, orderByChild, startAt, onValue, runTransaction, push, Unsubscribe } from 'firebase/database';
 import { auth, db } from './firebaseConfig';
 import { ArenaOpponent, Mercenary } from '../types/game';
@@ -411,7 +412,7 @@ export class FirebaseService {
     const email = user?.email;
     if (!email) return false;
     const cleanEmail = email.toLowerCase().trim();
-    return cleanEmail.endsWith('@bumpcat.net') || cleanEmail.includes('bumpcat.net');
+    return Boolean(user?.emailVerified) && cleanEmail.endsWith('@bumpcat.net');
   }
 
   /** 👤 익명(게스트) 계정 여부 판별 */
@@ -492,7 +493,7 @@ export class FirebaseService {
   /**
    * 🔑 이메일/비밀번호 직접 로그인
    */
-  public async signInWithEmail(email: string, pass: string): Promise<{ success: boolean; error?: string }> {
+  public async signInWithEmail(email: string, pass: string): Promise<{ success: boolean; error?: string; code?: string }> {
     this.currentUser = null;
     this.cachedProfile = null;
     const cleanEmail = email.trim();
@@ -1198,6 +1199,11 @@ export class FirebaseService {
         'color: #c8aa6e; font-weight: bold; background: #0e1015; padding: 2px 6px; border-radius: 4px; border: 1px solid #c8aa6e44;'
       );
 
+      // 이 기기가 올린 저장임을 다음 접속 때 알아볼 수 있도록 시각을 기록
+      try {
+        localStorage.setItem(`limbo_cloud_uploaded_at_${uid}`, String(payload.lastSavedAt));
+      } catch (_) {}
+
       await this.withTimeout(set(userProgressRef, payload), 6000, '클라우드 세이브 업로드 시간 초과');
 
       // 프로필 저장 타임스탬프 갱신 (비동기 논블로킹)
@@ -1368,7 +1374,7 @@ export class FirebaseService {
 
     try {
       const visitsRef = query(ref(db, 'dungeon_recent_visits'), orderByChild('timestamp'), limitToLast(20));
-      const snap = await get(visitsRef);
+      const snap = await getWithTimeout(visitsRef);
       if (snap.exists()) {
         const val = snap.val() as Record<string, DungeonVisitRecord>;
         Object.values(val).forEach(rec => {
@@ -1433,7 +1439,7 @@ export class FirebaseService {
     try {
       if (this.currentUser) {
         const noticeRef = ref(db, `commander_attack_notices/${myUid}`);
-        const snap = await get(noticeRef);
+        const snap = await getWithTimeout(noticeRef);
         if (snap.exists()) {
           const val = snap.val() as Record<string, CommanderAttackNotice>;
           Object.values(val).forEach(n => {
@@ -1511,7 +1517,7 @@ export class FirebaseService {
   public async getLeaderboard(): Promise<LeaderboardEntry[]> {
     try {
       const lbRef = query(ref(db, 'arena_leaderboard'), orderByChild('rating'), limitToLast(30));
-      const snapshot = await get(lbRef);
+      const snapshot = await getWithTimeout(lbRef);
       if (snapshot.exists()) {
         const data = snapshot.val() as Record<string, { uid: string; nickname: string; rating: number; rank?: number; gateLevel?: number; defenseDeck?: any[] }>;
         const entries: LeaderboardEntry[] = Object.values(data)
@@ -1549,7 +1555,7 @@ export class FirebaseService {
     try {
       // 1. Firebase arena_leaderboard에서 실제 유저 목록 쿼리 (최대 30명)
       const lbRef = query(ref(db, 'arena_leaderboard'), orderByChild('rating'), limitToLast(30));
-      const snapshot = await get(lbRef);
+      const snapshot = await getWithTimeout(lbRef);
 
       if (snapshot.exists()) {
         const data = snapshot.val() as Record<string, {
@@ -1836,7 +1842,7 @@ export class FirebaseService {
           currentData.windowStartHp = totalMaxHp;
           currentData.phase = 1;
           currentData.isDefeated = false;
-          currentData.defeatedTime = undefined;
+          delete currentData.defeatedTime; // RTDB 트랜잭션은 undefined 값을 허용하지 않음
         }
 
         // 6시간 주기 만료 검사 ➔ 요격 윈도우 갱신
@@ -1896,8 +1902,10 @@ export class FirebaseService {
 
   /**
    * 🌌 월드 보스: 네메시스 체력 100% 완전 복구 (실시간 DB 동기화)
+   * 이번 주기의 보스가 이미 서버에 있으면 다른 지휘관들의 누적 피해를 지우지 않도록 그대로 둡니다.
+   * force는 마스터 도구의 수동 복구에만 사용합니다.
    */
-  public async restoreNemesisWorldBossHp(cycleStartTimeOverride?: number): Promise<WorldBossNemesisData | null> {
+  public async restoreNemesisWorldBossHp(cycleStartTimeOverride?: number, force: boolean = false): Promise<WorldBossNemesisData | null> {
     const bossRef = ref(db, 'world_boss/nemesis');
     try {
       const result = await runTransaction(bossRef, (currentData: WorldBossNemesisData | null) => {
@@ -1906,6 +1914,10 @@ export class FirebaseService {
         const bodyCfg = NEMESIS_BOSS_CONFIG.parts.body;
         const tailCfg = NEMESIS_BOSS_CONFIG.parts.tail;
         const totalMaxHp = NEMESIS_BOSS_CONFIG.maxHp;
+
+        if (!force && currentData?.cycleStartTime && cycleStartTimeOverride && currentData.cycleStartTime >= cycleStartTimeOverride) {
+          return undefined; // 이미 이번 주기로 초기화됨 → 트랜잭션 중단
+        }
 
         return {
           currentBossHp: totalMaxHp,
@@ -1925,7 +1937,7 @@ export class FirebaseService {
         };
       });
 
-      if (result.committed && result.snapshot.exists()) {
+      if (result.snapshot.exists()) {
         return result.snapshot.val() as WorldBossNemesisData;
       }
       return null;
@@ -1964,7 +1976,7 @@ export class FirebaseService {
     try {
       // 1. callsigns 노드 조회 (safeKey 인코딩을 통해 # 등 특수문자 안전 처리)
       const safeKey = toSafeDbKey(trimmed);
-      const callsignSnap = await get(child(ref(db), `callsigns/${safeKey}`));
+      const callsignSnap = await getWithTimeout(child(ref(db), `callsigns/${safeKey}`));
       if (callsignSnap.exists()) {
         const ownerUid = callsignSnap.val();
         if (ownerUid !== this.currentUser?.uid) {
@@ -1974,7 +1986,7 @@ export class FirebaseService {
 
       // 2. arena_leaderboard 노드에서 중복 확인 (등록 전 유저 대비, 권한 제한 시 안전 무시)
       try {
-        const arenaSnap = await get(ref(db, 'arena_leaderboard'));
+        const arenaSnap = await getWithTimeout(ref(db, 'arena_leaderboard'));
         if (arenaSnap.exists()) {
           const val = arenaSnap.val();
           for (const u in val) {
@@ -2026,8 +2038,12 @@ export class FirebaseService {
           const oldSafeKey = toSafeDbKey(oldNick);
           await set(ref(db, `callsigns/${oldSafeKey}`), null).catch(() => {});
         }
-      } catch (cErr) {
+      } catch (cErr: any) {
         console.warn('⚠️ [callsigns] 인덱스 노드 쓰기 경고:', cErr);
+        // 서버가 거부했다면 그 사이 다른 지휘관이 선점한 콜사인이므로 1회 변경권을 쓰지 않고 중단
+        if (/permission.denied/i.test(`${cErr?.code ?? ''} ${cErr?.message ?? ''}`)) {
+          return { success: false, error: '이미 다른 지휘관이 사용 중인 콜사인입니다.' };
+        }
       }
 
       // 2. users/{uid}/profile 업데이트 (핵심 데이터)
@@ -2044,7 +2060,7 @@ export class FirebaseService {
       // 4. 아레나 리더보드 동기화 (기존 항목이 있을 때만 안전 업데이트)
       try {
         const arenaRef = ref(db, `arena_leaderboard/${uid}`);
-        const arenaSnap = await get(arenaRef);
+        const arenaSnap = await getWithTimeout(arenaRef);
         if (arenaSnap.exists()) {
           await update(arenaRef, { nickname: trimmed }).catch(() => {});
         }
@@ -2166,7 +2182,7 @@ export class FirebaseService {
   public async fetchGuestbookMessages(): Promise<GuestbookMessage[]> {
     try {
       const guestbookRef = ref(db, 'guestbook');
-      const snap = await get(guestbookRef);
+      const snap = await getWithTimeout(guestbookRef);
       if (snap.exists()) {
         const list = this.parseGuestbookSnapshot(snap);
         this.cachedGuestbookMessages = list;
@@ -2352,7 +2368,7 @@ export class FirebaseService {
   private async cleanupOldGuestbookMessages(): Promise<void> {
     try {
       const guestbookRef = ref(db, 'guestbook');
-      const snapshot = await get(guestbookRef);
+      const snapshot = await getWithTimeout(guestbookRef);
       if (snapshot.exists()) {
         const all: { key: string; createdAt: number }[] = [];
         snapshot.forEach((childSnap) => {
@@ -2509,7 +2525,7 @@ export class FirebaseService {
     // ⚡ 1. 자원 절약형: 서버단 카운터 + 경량 인덱스 모드 시도 (forceFullScan 아닐 때)
     if (!forceFullScan) {
       try {
-        const statsSnap = await get(ref(db, 'system_stats'));
+        const statsSnap = await getWithTimeout(ref(db, 'system_stats'));
         if (statsSnap.exists()) {
           const statsVal = statsSnap.val() || {};
           // 🏕️ 오두막(cabin) Lv.1 이하 제외 및 무간도 티어 왜곡 배제 필터링이 적용되지 않은 구버전 통계인 경우 자동 풀 스캔 갱신
@@ -2524,7 +2540,7 @@ export class FirebaseService {
 
           if (totalUsers > 0) {
             // recent_active_users 노드에서 전체 활성 사용자 쿼리
-            const recentSnap = await get(ref(db, 'recent_active_users'));
+            const recentSnap = await getWithTimeout(ref(db, 'recent_active_users'));
             let allUsersList: UserStatsSummary[] = [];
 
             if (recentSnap.exists()) {

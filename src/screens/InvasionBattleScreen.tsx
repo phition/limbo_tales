@@ -38,7 +38,7 @@ const DEFAULT_CLASS_IMAGES: Record<string, string> = {
   tactical_tower: 'assets/citadel_bonfire.jpg',
 };
 
-export const getHeroPortraitUrl = (heroOrClassId?: Mercenary | string) => {
+export const getHeroPortraitUrl = (heroOrClassId?: { id?: string; name?: string; classId?: string; gender?: 'male' | 'female'; portraitUrl?: string; portraitPromptKey?: string } | string) => {
   if (!heroOrClassId) return '';
   if (typeof heroOrClassId === 'object') {
     return CustomAssetService.getHeroPortrait(heroOrClassId);
@@ -147,6 +147,32 @@ export function applyInvasionStatusEffect(
     return { isNew: true, currentTurns: effect.duration || 1, resisted: false };
   }
 }
+
+/** 결사대 영웅의 실제 방어력 (방어력 증폭·화상(defShred 포함)·결빙 반영) */
+const getInvasionHeroDef = (hero: { def: number; statusEffects?: InvasionStatusEffect[] }): number => {
+  const effects = hero.statusEffects || [];
+  let def = hero.def;
+  const buff = effects.find(e => e.id === 'buff_def');
+  if (buff) def = Math.round(def * (1 + (buff.value || 0.30)));
+  const burnEff = effects.find(e => e.id === 'burn');
+  if (burnEff) def = Math.round(def * (1 - (burnEff.defShred ?? 0.5)));
+  if (effects.some(e => e.id === 'freeze')) def = Math.round(def * 1.4);
+  return def;
+};
+
+/** 결사대 영웅에게 피해를 적용. 에테르 방벽이 먼저 흡수하고 실제로 깎인 피해를 반환 */
+const damageInvasionHero = (hero: { currentHp: number; statusEffects: InvasionStatusEffect[] }, dmg: number): number => {
+  let left = dmg;
+  const shield = (hero.statusEffects || []).find(e => e.id === 'shield');
+  if (shield && (shield.value || 0) > 0) {
+    const absorbed = Math.min(left, shield.value || 0);
+    shield.value = (shield.value || 0) - absorbed;
+    left -= absorbed;
+    if (shield.value <= 0) hero.statusEffects = hero.statusEffects.filter(e => e !== shield);
+  }
+  hero.currentHp = Math.max(0, hero.currentHp - left);
+  return left;
+};
 
 export const renderStatusBadges = (statusEffects: InvasionStatusEffect[] | undefined, isDestroyed = false) => {
   if (!statusEffects || statusEffects.length === 0 || isDestroyed) return null;
@@ -984,22 +1010,18 @@ export const InvasionBattleScreen: React.FC<Props> = ({
         return;
       }
     }
-    setFeverBadges(prev => {
-      if (prev.length >= 5) return prev;
-      const next = [...prev, badgeType];
-      feverBadgesRef.current = next;
-      return next;
-    });
+    if (feverBadgesRef.current.length >= 5) return;
+    const next = [...feverBadgesRef.current, badgeType];
+    feverBadgesRef.current = next;
+    setFeverBadges(next);
   }, []);
 
   // 💀 적군 피버 뱃지
   const addOppFeverBadge = useCallback((badgeType: FeverBadgeType) => {
-    setOppFeverBadges(prev => {
-      if (prev.length >= 5) return prev;
-      const next = [...prev, badgeType];
-      oppFeverBadgesRef.current = next;
-      return next;
-    });
+    if (oppFeverBadgesRef.current.length >= 5) return;
+    const next = [...oppFeverBadgesRef.current, badgeType];
+    oppFeverBadgesRef.current = next;
+    setOppFeverBadges(next);
   }, []);
 
   // 🎯 DOM 실시간 좌표 추적 기반 VFX 위치 계산 헬퍼 (반응형 1:1 완벽 정렬)
@@ -1474,8 +1496,16 @@ export const InvasionBattleScreen: React.FC<Props> = ({
   }, []);
 
   // ── 2. 단일 턴 실행 (공성 루프) ───────────────────────────────────────
+  // 패배·퇴각 시 침공 횟수와 퀘스트 기록을 한 번만 반영
+  const settledRef = useRef(false);
+  const settleLoss = useCallback(() => {
+    if (settledRef.current) return;
+    settledRef.current = true;
+    gm.executeInvasionPlunder(target, false);
+  }, [gm, target]);
+
   const executeSingleTurn = useCallback(async () => {
-    if (isProcessingRef.current) return;
+    if (isProcessingRef.current || settledRef.current) return;
     isProcessingRef.current = true;
 
     const currentP = [...playerTeamRef.current];
@@ -1497,6 +1527,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
 
     // 💀 승패 판정 2 (선행 체크): 아군 결사대 3인 전멸 -> 침공 실패 (과부하 자폭 동반 전멸 포함)
     if (aliveP.length === 0) {
+      settleLoss();
       setCombatMetrics(Object.values(combatMetricsRef.current));
       setBattleResult({
         win: false,
@@ -1511,6 +1542,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
 
     // 🏆 승패 판정 1: 차원 보호막 HP <= 0 -> 공성측 대승리!
     if (curBarrier.currentHp <= 0) {
+      settledRef.current = true;
       const result = gm.executeInvasionPlunder(target, true);
       setCombatMetrics(Object.values(combatMetricsRef.current));
       setBattleResult({
@@ -1527,6 +1559,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
 
     // 🛡️ 승패 판정 3: 라운드 초과 (7라운드 방어 성공) -> 수성측 승리
     if (Math.floor(currentRoundNumber) > MAX_SIEGE_ROUNDS || currentRoundNumber >= MAX_SIEGE_ROUNDS + 1) {
+      settleLoss();
       setCombatMetrics(Object.values(combatMetricsRef.current));
       setBattleResult({
         win: false,
@@ -1608,6 +1641,22 @@ export const InvasionBattleScreen: React.FC<Props> = ({
     setActiveCombatantId(attacker.id);
     const isAttackerPlayer = attacker.isPlayer;
     const invasionDR = getInvasionDRConstant();
+
+    // 수성측 목록 갱신: 이번 턴에 새로 걸린 효과와 거점 HP를 유지하면서 행동자의 MP·쿨타임 변화를 반영
+    const commitOppTeam = () => {
+      const structures: Record<string, SiegeTargetObject> = {
+        turret_left: turretLeftRef.current,
+        turret_right: turretRightRef.current,
+        barrier_hero: barrierStateRef.current,
+      };
+      const nextO = oppTeamRef.current.map(c => {
+        const base = !isAttackerPlayer && c.id === attacker.id ? attacker : c;
+        const st = structures[c.id];
+        return st ? { ...base, currentHp: st.currentHp, statusEffects: [...(st.statusEffects || [])] } : base;
+      });
+      oppTeamRef.current = nextO;
+      setOppTeam(nextO);
+    };
 
     let shouldSkipTurn = false;
     const skipReasons: string[] = [];
@@ -1696,7 +1745,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
         color: '#ff416c',
       });
       setPlayerTeam([...currentP]);
-      setOppTeam([...currentO]);
+      commitOppTeam();
       setTimeout(() => {
         setActiveCombatantId(null);
         isProcessingRef.current = false;
@@ -1712,7 +1761,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
         color: '#ffd54f',
       });
       setPlayerTeam([...currentP]);
-      setOppTeam([...currentO]);
+      commitOppTeam();
       setTimeout(() => {
         setActiveCombatantId(null);
         isProcessingRef.current = false;
@@ -2004,8 +2053,8 @@ export const InvasionBattleScreen: React.FC<Props> = ({
           baseCritRate += 25;
         }
 
-        const attackerHitBuff = (attacker.statusEffects || []).find(s => s.id === 'buff_hit' || s.type === 'buff_hit');
-        const attackerHitBonus = attackerHitBuff ? (attackerHitBuff.value || attackerHitBuff.magnitude || 10) : 0;
+        const attackerHitBuff = (attacker.statusEffects || []).find(s => s.id === 'buff_hit');
+        const attackerHitBonus = attackerHitBuff ? (attackerHitBuff.value || 10) : 0;
 
         targetsToHit.forEach((targetObj, tIdx) => {
           const isTargetFront = targetObj.id === 'turret_left' || targetObj.id === 'turret_right';
@@ -2510,7 +2559,8 @@ export const InvasionBattleScreen: React.FC<Props> = ({
     else {
       // 🛡️ 차원 왜곡 보호막 디버프 DoT 처리 (수성측 턴 개시 시 일괄 정산)
       const curB = barrierStateRef.current;
-      if (curB && !curB.isDestroyed && curB.statusEffects && curB.statusEffects.length > 0) {
+      // 성벽 수호자 본인의 턴은 위의 공통 상태이상 처리에서 이미 정산됨
+      if (attacker.id !== 'barrier_hero' && curB && !curB.isDestroyed && curB.statusEffects && curB.statusEffects.length > 0) {
         let bDotTotal = 0;
         curB.statusEffects = curB.statusEffects.filter(se => {
           let dot = 0;
@@ -2549,6 +2599,15 @@ export const InvasionBattleScreen: React.FC<Props> = ({
         if (bDotTotal > 0) {
           setIsBarrierHit(true);
           setTimeout(() => setIsBarrierHit(false), 300);
+        }
+        // 지속 피해로 성벽이 무너지면 수성측은 더 행동하지 못하고 다음 판정에서 공성측이 승리
+        if (curB.isDestroyed) {
+          commitOppTeam();
+          setTimeout(() => {
+            setActiveCombatantId(null);
+            isProcessingRef.current = false;
+          }, Math.round(300 / battleSpeed));
+          return;
         }
       }
 
@@ -2663,8 +2722,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
           setActiveTargetDefenderId(targetDefender.id);
 
           const singleCoeff = lMode === 'focus_bombard' ? 1.55 : 1.45;
-          const finalDmg = computeLeftDmg(targetDefender, singleCoeff, isCrit ? 1.5 : 1.0);
-          targetDefender.currentHp = Math.max(0, targetDefender.currentHp - finalDmg);
+          const finalDmg = damageInvasionHero(targetDefender, computeLeftDmg(targetDefender, singleCoeff, isCrit ? 1.5 : 1.0));
 
           let debuffSuffix = '';
           if (burnTier > 0 && Math.random() < burnChance) {
@@ -2777,8 +2835,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
           const aoeCoeff = lMode === 'slow_field' ? 0.78 : 0.72;
 
           aliveP.forEach((defender, idx) => {
-            const finalDmg = computeLeftDmg(defender, aoeCoeff, isCrit ? 1.35 : 1.0);
-            defender.currentHp = Math.max(0, defender.currentHp - finalDmg);
+            const finalDmg = damageInvasionHero(defender, computeLeftDmg(defender, aoeCoeff, isCrit ? 1.35 : 1.0));
             totalDmg += finalDmg;
 
             if (lMode === 'slow_field') {
@@ -2943,18 +3000,20 @@ export const InvasionBattleScreen: React.FC<Props> = ({
           const healBarrier = Math.round(((320 + attacker.luck * 14 + (attacker.currentMp || 0) * 0.5) * tactPowerMult * healBonusMult) + (defTier1 * 180));
           const healTurret = Math.round((180 + attacker.luck * 8) * tactPowerMult * healBonusMult);
 
-          curBarrier.currentHp = Math.min(curBarrier.maxHp, curBarrier.currentHp + healBarrier);
           let modeCoatNotice = '';
-          if (rMode === 'barrier_regen') {
-            applyInvasionStatusEffect(curBarrier, {
-              id: 'nano_coating',
-              name: '나노 방호 코팅',
-              type: 'buff',
-              icon: '🔧',
-              duration: 1,
-              dmgReduction: 0.10,
-            }, 2, { skipResistCheck: true });
-            modeCoatNotice = ' [🔧피해-10%]';
+          if (!curBarrier.isDestroyed) {
+            curBarrier.currentHp = Math.min(curBarrier.maxHp, curBarrier.currentHp + healBarrier);
+            if (rMode === 'barrier_regen') {
+              applyInvasionStatusEffect(curBarrier, {
+                id: 'nano_coating',
+                name: '나노 방호 코팅',
+                type: 'buff',
+                icon: '🔧',
+                duration: 1,
+                dmgReduction: 0.10,
+              }, 2, { skipResistCheck: true });
+              modeCoatNotice = ' [🔧피해-10%]';
+            }
           }
           barrierStateRef.current = curBarrier;
           setBarrierState(curBarrier);
@@ -3052,12 +3111,8 @@ export const InvasionBattleScreen: React.FC<Props> = ({
           if (isEmpAoe) {
             let totalDmg = 0;
             aliveP.forEach((defender, idx) => {
-              let def = defender.def;
-              const burnEff = (defender.statusEffects || []).find(e => e.id === 'burn');
-              if (burnEff) def = Math.round(def * (1 - (burnEff.defShred ?? 0.5)));
-              if ((defender.statusEffects || []).some(e => e.id === 'freeze')) def = Math.round(def * 1.4);
-              const shockDmg = Math.max(10, Math.round((140 + attacker.luck * 7 + (attacker.currentMp || 0) * 0.3) * tactPowerMult * (invasionDR / (def + invasionDR))));
-              defender.currentHp = Math.max(0, defender.currentHp - shockDmg);
+              const def = getInvasionHeroDef(defender);
+              const shockDmg = damageInvasionHero(defender, Math.max(10, Math.round((140 + attacker.luck * 7 + (attacker.currentMp || 0) * 0.3) * tactPowerMult * (invasionDR / (def + invasionDR)))));
               totalDmg += shockDmg;
 
               if (rMode === 'fortress_guard') {
@@ -3119,12 +3174,8 @@ export const InvasionBattleScreen: React.FC<Props> = ({
             const targetDefender = aliveP[Math.floor(Math.random() * aliveP.length)];
             setActiveTargetDefenderId(targetDefender.id);
 
-            let def = targetDefender.def;
-            const burnEff = (targetDefender.statusEffects || []).find(e => e.id === 'burn');
-            if (burnEff) def = Math.round(def * (1 - (burnEff.defShred ?? 0.5)));
-            if ((targetDefender.statusEffects || []).some(e => e.id === 'freeze')) def = Math.round(def * 1.4);
-            const tacticDmg = Math.max(10, Math.round((160 + attacker.luck * 9 + effectiveTurretAtk * 0.6) * tactPowerMult * (invasionDR / (def + invasionDR))));
-            targetDefender.currentHp = Math.max(0, targetDefender.currentHp - tacticDmg);
+            const def = getInvasionHeroDef(targetDefender);
+            const tacticDmg = damageInvasionHero(targetDefender, Math.max(10, Math.round((160 + attacker.luck * 9 + effectiveTurretAtk * 0.6) * tactPowerMult * (invasionDR / (def + invasionDR)))));
 
             const mDefender = combatMetricsRef.current[targetDefender.id];
             if (mDefender) mDefender.damageTaken += tacticDmg;
@@ -3280,7 +3331,8 @@ export const InvasionBattleScreen: React.FC<Props> = ({
             ...prev,
             {
               id: `vfx_barrier_heal_${Date.now()}_${Math.random()}`,
-              type: 'heal',
+              type: 'holy_heal',
+              isHeal: true,
               damage: actualHealed > 0 ? actualHealed : wallHealAmount,
               text: actualHealed > 0 ? `+${actualHealed.toLocaleString()} HP 성벽 수복` : `완전 수복 유지 (+${wallHealAmount.toLocaleString()})`,
               x: barrierPos.x || 50,
@@ -3346,7 +3398,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
     }
 
     setPlayerTeam([...currentP]);
-    setOppTeam([...currentO]);
+    commitOppTeam();
 
     // 피버 만충 시 전술 스킬 발동 검사
     if (feverBadgesRef.current.length >= 5) {
@@ -3375,6 +3427,7 @@ export const InvasionBattleScreen: React.FC<Props> = ({
     battleSpeed,
     gm,
     target,
+    settleLoss,
     selectedFocusTargetId,
     addFeverBadge,
     addOppFeverBadge,
@@ -3484,7 +3537,10 @@ export const InvasionBattleScreen: React.FC<Props> = ({
           </button>
           <button
             className="btn btn-danger text-xs px-2.5 py-1 cursor-pointer"
-            onClick={onRetreat}
+            onClick={() => {
+              settleLoss();
+              onRetreat();
+            }}
           >
             퇴각
           </button>

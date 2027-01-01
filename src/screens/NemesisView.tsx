@@ -111,6 +111,7 @@ interface RaidHeroCombatant {
   skills: Skill[];
   cooldowns: Record<string, number>;
   statusEffects: StatusEffect[];
+  slowTurns?: number; // 감속: 남은 라운드 동안 행동 순서 계산 시 SPD 30% 감소
   icon: string;
   damageDealt: number;
   originalHero?: Mercenary;
@@ -377,6 +378,8 @@ export const NemesisView: React.FC = () => {
   // 라운드 내 행동 큐 Ref
   const turnQueueRef = useRef<Array<{ type: 'hero' | 'part'; id: string; spd: number; luck: number }>>([]);
   const turnIndexRef = useRef(0);
+  const settledRef = useRef(true);   // 현재 레이드의 정산 완료 여부 (중복 정산 방지)
+  const mountedRef = useRef(true);   // 화면 이탈 후 남은 타이머가 전투를 이어가지 않도록 차단
   const initialPartHpsRef = useRef<{ head: number; body: number; tail: number }>({ head: 4000000, body: 5000000, tail: 3500000 });
 
   useEffect(() => { heroesRef.current = heroes; }, [heroes]);
@@ -713,11 +716,7 @@ export const NemesisView: React.FC = () => {
   }, [addLog, getDelay, operatorHero, triggerVfx]);
 
   // ── 레이드 종료 및 정산 처리 ─────────────────────────────────────────
-  const finalizeRaidBattle = useCallback(() => {
-    isProcessingRef.current = true;
-    setIsHeroTurn(false);
-    setActiveHeroTurnId(null);
-
+  const recordRaidResult = useCallback(() => {
     const initHps = initialPartHpsRef.current;
     const finalParts = bossPartsRef.current;
 
@@ -731,6 +730,29 @@ export const NemesisView: React.FC = () => {
       body: bodyDmg,
       tail: tailDmg,
     });
+    return { res, headDmg, bodyDmg, tailDmg, finalDmg };
+  }, [gm]);
+
+  // 전투 도중 화면을 벗어나면 지금까지 가한 피해로 한 번만 정산하고 남은 타이머를 멈춥니다.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (!settledRef.current) {
+        settledRef.current = true;
+        recordRaidResult();
+      }
+    };
+  }, [recordRaidResult]);
+
+  const finalizeRaidBattle = useCallback(() => {
+    if (settledRef.current) return;
+    settledRef.current = true;
+    isProcessingRef.current = true;
+    setIsHeroTurn(false);
+    setActiveHeroTurnId(null);
+
+    const { res, headDmg, bodyDmg, tailDmg, finalDmg } = recordRaidResult();
 
     setCombatMetrics(Object.values(combatMetricsRef.current));
     setSettlement({
@@ -742,13 +764,13 @@ export const NemesisView: React.FC = () => {
       partDamages: { head: headDmg, body: bodyDmg, tail: tailDmg },
     });
     playSfx('victory');
-  }, [gm, playSfx]);
+  }, [recordRaidResult, playSfx]);
 
   // ── 턴 진행 순서 실행기 (processNextAction) ───────────────────────────
   const processNextActionRef = useRef<() => void>(() => {});
 
   const processNextAction = useCallback(() => {
-    if (settlement || !inBattle) return;
+    if (settlement || !inBattle || settledRef.current || !mountedRef.current) return;
 
     // 🔥 FEVER BURST 자동 체크 (뱃지 5개 완충 시 행동 시작 전 발동)
     if (feverBadgesRef.current.length >= 5) {
@@ -806,12 +828,13 @@ export const NemesisView: React.FC = () => {
           if (h.cooldowns[k] > 0) h.cooldowns[k] -= 1;
         });
         h.statusEffects = (h.statusEffects || []).map(se => ({ ...se, turnsLeft: se.turnsLeft - 1 })).filter(se => se.turnsLeft > 0);
+        if (h.slowTurns) h.slowTurns -= 1;
       });
       setHeroes([...heroesRef.current]);
 
       // 새 턴 큐 구성 (SPD 순 정렬)
       const newQueue: Array<{ type: 'hero' | 'part'; id: string; spd: number; luck: number }> = [
-        ...liveHeroes.map(h => ({ type: 'hero' as const, id: h.id, spd: h.spd, luck: h.luck })),
+        ...liveHeroes.map(h => ({ type: 'hero' as const, id: h.id, spd: h.slowTurns ? h.spd * 0.7 : h.spd, luck: h.luck })),
         ...alivePartKeys.map(k => ({ type: 'part' as const, id: k, spd: bossPartsRef.current[k].spd, luck: bossPartsRef.current[k].luck }))
       ];
       newQueue.sort((a, b) => b.spd - a.spd || b.luck - a.luck);
@@ -898,15 +921,17 @@ export const NemesisView: React.FC = () => {
       if (isAutoBattleRef.current) {
         // 자동 전투: 사용 가능한 스킬(궁극기 우선) 시전 후 턴 넘김
         setIsHeroTurn(false);
-        const timer = setTimeout(() => {
-          if (!isAutoBattleRef.current) return;
+        setTimeout(() => {
+          if (!isAutoBattleRef.current) {
+            setIsHeroTurn(true); // 시전 직전에 자동을 끄면 수동 입력 대기로 전환
+            return;
+          }
           const usableSkill = hero.skills.find(s => {
             const actualCost = gm.getSkillManaCost(s.manaCost, undefined, (hero.originalHero || hero) as Mercenary);
             return hero.currentMp >= actualCost && (hero.cooldowns[s.id] || 0) === 0;
           });
           executeHeroCombat(hero, usableSkill || null);
         }, getDelay(400));
-        return () => clearTimeout(timer);
       } else {
         // 수동 조작: 플레이어 입력 대기
         setIsHeroTurn(true);
@@ -924,10 +949,9 @@ export const NemesisView: React.FC = () => {
       setActiveHeroTurnId(null);
       setAttackingPartId(partKey);
 
-      const timer = setTimeout(() => {
+      setTimeout(() => {
         executePartCombat(part);
       }, getDelay(350));
-      return () => clearTimeout(timer);
     }
   }, [addLog, finalizeRaidBattle, getDelay, inBattle, maxTurns, settlement, triggerFeverBurst]);
 
@@ -937,6 +961,7 @@ export const NemesisView: React.FC = () => {
 
   // ── 아군 영웅 공격/스킬 실행 (PVE 동일 스킬 효과 & VFX 연동) ─────────
   const executeHeroCombat = useCallback((hero: RaidHeroCombatant, skillInput: Skill | null) => {
+    if (settledRef.current || !mountedRef.current) return;
     isProcessingRef.current = true;
     setIsHeroTurn(false);
 
@@ -1236,6 +1261,16 @@ export const NemesisView: React.FC = () => {
             addFeverBadge('break');
           }
         }
+        if (part.currentHp <= 0) {
+          part.isDefeated = true;
+          if (part.chargingState?.originalLuck !== undefined) {
+            part.luck = part.chargingState.originalLuck;
+          }
+          part.chargingState = null;
+          addLog(`💀 [${part.name} 완전 패퇴!] 부위가 파괴되어 더 이상 재생하거나 행동하지 않습니다!`, 'reward');
+          playSfx('shield_break');
+          addFeverBadge('break');
+        }
       }
 
       // G) 스킬 고유 상태이상 부위 부여
@@ -1323,6 +1358,8 @@ export const NemesisView: React.FC = () => {
         }
       }
 
+      const pos = partPosMap[pKey];
+
       // J) 마도 인챈트 장비 프록 (checkEquipmentProc)
       if (hero.originalHero && part.currentHp > 0) {
         try {
@@ -1333,15 +1370,34 @@ export const NemesisView: React.FC = () => {
             totalActionDmg += procRawDmg;
             triggerVfx('arcane_nova', pos.x - 5, pos.y, `✨${procRawDmg.toLocaleString()}`, true);
             addLog(`✨ [장비 공명] ${hero.name}의 [${equipProc.procName}] 발동! [${part.name}]에게 추가 ${procRawDmg.toLocaleString()} 피해!`, 'reward');
-            if (part.chargingState) {
+            if (part.chargingState && part.currentHp > 0) {
               part.chargingState.remainingBreakDmg -= Math.max(1, Math.floor(procRawDmg * 0.5));
+              if (part.chargingState.remainingBreakDmg <= 0) {
+                if (part.chargingState.originalLuck !== undefined) {
+                  part.luck = part.chargingState.originalLuck;
+                }
+                part.chargingState = null;
+                part.isGroggy = true;
+                playSfx('shield_break');
+                triggerVfx('boss_cataclysm', pos.x, pos.y, 'BREAK!', true);
+                addFeverBadge('break');
+              }
+            }
+            if (part.currentHp <= 0) {
+              part.isDefeated = true;
+              if (part.chargingState?.originalLuck !== undefined) {
+                part.luck = part.chargingState.originalLuck;
+              }
+              part.chargingState = null;
+              addLog(`💀 [${part.name} 완전 패퇴!] 부위가 파괴되어 더 이상 재생하거나 행동하지 않습니다!`, 'reward');
+              playSfx('shield_break');
+              addFeverBadge('break');
             }
           }
         } catch (_) {}
       }
 
       // I) 해당 타겟 부위 좌표에 VFX 격발
-      const pos = partPosMap[pKey];
       const partVfx: VFXType = isCrit ? 'crit_slash' : (fxInfo.vfx || 'slash');
       triggerVfx(partVfx, pos.x, pos.y, `${dmg.toLocaleString()}`, isCrit);
 
@@ -1355,7 +1411,10 @@ export const NemesisView: React.FC = () => {
     if ((anyCrit || Math.random() < 0.35) && targetPartKeys.length > 0) {
       const mainTargetPart = bossPartsRef.current[targetKey];
       if (mainTargetPart && !mainTargetPart.isDefeated && mainTargetPart.currentHp > 0) {
-        const partyList = heroesRef.current.map(h => h.originalHero || (h as unknown as Mercenary));
+        // 레이드에서 쓰러진 영웅은 원호할 수 없음 (병영 HP가 아닌 레이드 HP 기준)
+        const partyList = heroesRef.current
+          .filter(h => h.currentHp > 0)
+          .map(h => ({ ...(h.originalHero || (h as unknown as Mercenary)), currentHp: h.currentHp }));
         const assistHero = selectAssistHero(partyList, hero.id);
         if (assistHero) {
           const assistDef = getHeroAssistDef(assistHero);
@@ -1448,6 +1507,7 @@ export const NemesisView: React.FC = () => {
 
   // ── 네메시스 부위 행동 실행 ──────────────────────────────────────────
   const executePartCombat = useCallback((part: NemesisCombatPart) => {
+    if (settledRef.current || !mountedRef.current) return;
     isProcessingRef.current = true;
     const liveTargets = heroesRef.current.filter(h => h.currentHp > 0);
     if (liveTargets.length === 0) {
@@ -1494,11 +1554,54 @@ export const NemesisView: React.FC = () => {
         return;
       }
     }
+    // 이번 턴에 적용할 효과는 지속 턴을 줄이기 전에 확인 (1턴짜리 빙결/기절이 바로 사라지는 문제 방지)
+    const cc = (part.statusEffects || []).find(se => se.type === 'freeze' || se.type === 'stun');
+    const atkDown = Math.min(0.9, (part.statusEffects || []).filter(se => se.type === 'debuff_atk').reduce((sum, se) => sum + (se.magnitude || 0), 0));
+    const effAtk = Math.max(1, Math.floor(part.atk * (1 - atkDown)));
     // 부위 상태이상 턴 감소
     part.statusEffects = (part.statusEffects || []).map(se => ({ ...se, turnsLeft: se.turnsLeft - 1 })).filter(se => se.turnsLeft > 0);
 
+    const getHeroDef = (h: RaidHeroCombatant) => {
+      const effs = h.statusEffects || [];
+      const up = effs.filter(s => s.type === 'buff_def').reduce((sum, s) => sum + (s.magnitude || 0), 0);
+      const down = effs.filter(s => s.type === 'debuff_def').reduce((sum, s) => sum + (s.magnitude || 0), 0);
+      return Math.max(0, h.def * (1 + up) * (1 - Math.min(0.9, down)));
+    };
+
+    // 보스 스킬 설명에 적힌 부가 효과(방어 파쇄·출혈·감속·행동 불능·마나 강탈)를 생존 대상에게 적용
+    const applyBossSkillEffects = (targets: RaidHeroCombatant[], skill: { name: string; desc?: string; effectType?: string }) => {
+      const desc = skill.desc || '';
+      const turnMatch = desc.match(/(\d+)턴간/);
+      const turns = turnMatch ? Number(turnMatch[1]) : 1;
+      const manaMatch = desc.match(/마나\s*(\d+)/);
+      const manaLoss = manaMatch ? Number(manaMatch[1]) : (skill.effectType === 'drain' ? 15 : 0);
+      const applied: string[] = [];
+      targets.filter(h => h.currentHp > 0).forEach(h => {
+        // 이번 라운드에 이미 행동한 영웅은 다음 라운드 시작 시 1턴이 먼저 줄어들므로 1턴을 보정
+        const qIdx = turnQueueRef.current.findIndex(q => q.type === 'hero' && q.id === h.id);
+        const extra = qIdx >= 0 && qIdx < turnIndexRef.current ? 1 : 0;
+        const add = (type: StatusEffect['type'], magnitude: number, label: string) => {
+          const ex = h.statusEffects.find(s => s.type === type);
+          if (ex) ex.turnsLeft = Math.max(ex.turnsLeft, turns + extra);
+          else h.statusEffects.push({ type, turnsLeft: turns + extra, totalTurns: turns, magnitude, source: part.name });
+          if (!applied.includes(label)) applied.push(label);
+        };
+        if (desc.includes('방어력') && /파쇄|감소/.test(desc)) add('debuff_def', 0.25, '방어력 파쇄');
+        if (desc.includes('출혈')) add('bleed', 0.07, '출혈');
+        if (/행동 불능|스턴|기절/.test(desc)) add('stun', 0, '행동 불능');
+        if (desc.includes('감속')) {
+          h.slowTurns = Math.max(h.slowTurns || 0, turns + 1);
+          if (!applied.includes('감속')) applied.push('감속');
+        }
+        if (manaLoss > 0) {
+          h.currentMp = Math.max(0, h.currentMp - manaLoss);
+          if (!applied.includes('마나 강탈')) applied.push('마나 강탈');
+        }
+      });
+      if (applied.length > 0) addLog(`⚠️ [${part.name}] [${skill.name}] 부가 효과: ${applied.join(', ')}`, 'danger');
+    };
+
     // 0-1. 군중 제어기(CC) 체크 (빙결/기절)
-    const cc = (part.statusEffects || []).find(se => se.type === 'freeze' || se.type === 'stun');
     if (cc) {
       if (part.chargingState) {
         if (part.chargingState.originalLuck !== undefined) {
@@ -1551,7 +1654,7 @@ export const NemesisView: React.FC = () => {
 
       // 아군 전체에게 막대한 절멸 피해 (보호막 선흡수)
       liveTargets.forEach(h => {
-        let cataDmg = Math.max(60, Math.floor(h.maxHp * 0.35 + part.atk * 0.45));
+        let cataDmg = Math.max(60, Math.floor(h.maxHp * 0.35 + effAtk * 0.45));
         const sh = (h.statusEffects || []).find(s => s.type === 'shield');
         if (sh && (sh.magnitude || 0) > 0) {
           const absorbed = Math.min(sh.magnitude || 0, cataDmg);
@@ -1564,6 +1667,7 @@ export const NemesisView: React.FC = () => {
         if (m) m.damageTaken += cataDmg;
       });
 
+      applyBossSkillEffects(liveTargets, chargeSkill);
       triggerVfx('dark_curse', 50, 75, 'CATACLYSM!', true);
       addLog(`💥⚠️ [${part.name}] 절멸기 [${chargeSkill.name}] 방출! 파티 전원에게 궤멸적 피해가 쏟아졌습니다! (행운 정상화)`, 'danger');
 
@@ -1622,7 +1726,17 @@ export const NemesisView: React.FC = () => {
 
     // 4. 일반 스킬 및 부위 공격
     const partSkill = availableSkills[Math.floor(Math.random() * (availableSkills.length - 1))];
-    const isAoe = partSkill.target === 'all';
+    // 'front' 스킬은 설명대로 전열(또는 전열·중열)을 노리고, 해당 열이 모두 쓰러졌으면 가장 앞의 생존자를 공격
+    const lineOrder: Record<string, number> = { front: 0, mid: 1, back: 2 };
+    let skillTargets = liveTargets;
+    if (partSkill.target === 'front') {
+      const lines = partSkill.desc?.includes('중열') ? ['front', 'mid'] : ['front'];
+      skillTargets = liveTargets.filter(h => lines.includes(h.position));
+      if (skillTargets.length === 0) {
+        skillTargets = [[...liveTargets].sort((a, b) => lineOrder[a.position] - lineOrder[b.position])[0]];
+      }
+    }
+    const isAoe = partSkill.target === 'all' || (partSkill.target === 'front' && skillTargets.length > 1);
 
     setSkillCutIn({
       id: String(Date.now()),
@@ -1637,8 +1751,8 @@ export const NemesisView: React.FC = () => {
     setTimeout(() => setScreenFlash(null), 150);
 
     if (isAoe) {
-      liveTargets.forEach(target => {
-        let bDmg = Math.max(20, Math.floor(part.atk * partSkill.power * 0.85 - target.def * 0.25));
+      skillTargets.forEach(target => {
+        let bDmg = Math.max(20, Math.floor(effAtk * partSkill.power * 0.85 - getHeroDef(target) * 0.25));
         const sh = (target.statusEffects || []).find(s => s.type === 'shield');
         if (sh && (sh.magnitude || 0) > 0) {
           const absorbed = Math.min(sh.magnitude || 0, bDmg);
@@ -1650,14 +1764,12 @@ export const NemesisView: React.FC = () => {
         target.currentHp = Math.max(0, target.currentHp - bDmg);
         const m = combatMetricsRef.current[target.id];
         if (m) m.damageTaken += bDmg;
-        if (partSkill.effectType === 'drain') {
-          target.currentMp = Math.max(0, target.currentMp - 15);
-        }
       });
+      applyBossSkillEffects(skillTargets, partSkill);
       triggerVfx('dark_curse', 50, 75, 'AOE HIT');
-      addLog(`🌀 [${part.name}] [${partSkill.name}] 광역 강타! 아군 전체가 피해를 입었습니다!`, 'danger');
+      addLog(`🌀 [${part.name}] [${partSkill.name}] 광역 강타! ${partSkill.target === 'all' ? '아군 전체' : skillTargets.map(h => h.name).join(', ')}이(가) 피해를 입었습니다!`, 'danger');
     } else {
-      const target = liveTargets[Math.floor(Math.random() * liveTargets.length)];
+      const target = skillTargets[Math.floor(Math.random() * skillTargets.length)];
       const evadeChance = Math.min(0.25, Math.max(0.04, target.spd * 0.001 + target.luck * 0.001));
       const isEvaded = Math.random() < evadeChance;
 
@@ -1668,7 +1780,7 @@ export const NemesisView: React.FC = () => {
         addLog(`💨 [${target.name}] [${part.name}]의 [${partSkill.name}] 공격을 신속히 회피했습니다!`, 'reward');
         addFeverBadge('evade');
       } else {
-        let bDmg = Math.max(30, Math.floor(part.atk * partSkill.power * 1.3 - target.def * 0.35));
+        let bDmg = Math.max(30, Math.floor(effAtk * partSkill.power * 1.3 - getHeroDef(target) * 0.35));
         const sh = (target.statusEffects || []).find(s => s.type === 'shield');
         if (sh && (sh.magnitude || 0) > 0) {
           const absorbed = Math.min(sh.magnitude || 0, bDmg);
@@ -1680,6 +1792,7 @@ export const NemesisView: React.FC = () => {
         target.currentHp = Math.max(0, target.currentHp - bDmg);
         const m = combatMetricsRef.current[target.id];
         if (m) m.damageTaken += bDmg;
+        applyBossSkillEffects([target], partSkill);
         triggerVfx('claw', 50, 75, `-${bDmg}`);
         addLog(`👁️ [${part.name}] [${partSkill.name}] ➔ [${target.name}]에게 ${bDmg} 피해!`, 'danger');
       }
@@ -1769,6 +1882,11 @@ export const NemesisView: React.FC = () => {
         title: `⚔️ ${tr('차원 원정대 편성 필요')}`,
         message: squadCheck.reason ? tr(squadCheck.reason) : tr('차원 네메시스 레이드는 선발 3인과 전술 오퍼레이터 1인이 모두 편성되어야 출전할 수 있습니다.')
       });
+      return;
+    }
+
+    if (!gm.consumeNemesisAttempt()) {
+      gm.addLog(`🌌 [${tr('출격 불가')}] ${tr('일일 토벌 도전 횟수를 모두 소진했습니다! 에테르로 충전 가능합니다.')}`, 'danger');
       return;
     }
 
@@ -1969,6 +2087,7 @@ export const NemesisView: React.FC = () => {
     setFeverBadges([]);
     feverBadgesRef.current = [];
     setInBattle(true);
+    settledRef.current = false;
     isProcessingRef.current = false;
 
     // 1턴 첫 행동 큐 빌드 및 개시
@@ -2247,7 +2366,7 @@ export const NemesisView: React.FC = () => {
                 <div className="bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-white/10 text-right">
                   <span className="text-[10px] sm:text-xs text-[#8b9bb4]">{tr('보스 잔여')}: </span>
                   <span className="text-xs sm:text-sm font-mono font-bold text-[#ffd54f]">
-                    {((bossHp / 12500000) * 100).toFixed(1)}%
+                    {((bossHp / (gm.nemesisState?.maxBossHp || NEMESIS_BOSS_CONFIG.maxHp)) * 100).toFixed(1)}%
                   </span>
                 </div>
               </div>
@@ -3069,11 +3188,10 @@ export const NemesisView: React.FC = () => {
                               <span className="flex items-center gap-1">
                                 <span>{sk.icon || '⚔️'}</span>
                                 <span>{sk.name}</span>
-                                {sk.isSpecial && <span className="text-[9px] px-1 rounded bg-[#ff1744] text-white">{tr('절멸기')}</span>}
                               </span>
-                              <span className="text-[#8b9bb4] font-mono text-[10px]">{sk.targetType === 'all_allies' ? tr('아군 전체') : tr('단일')}</span>
+                              <span className="text-[#8b9bb4] font-mono text-[10px]">{sk.target === 'all' ? tr('전체') : sk.target === 'front' ? tr('전열') : tr('단일')}</span>
                             </div>
-                            {sk.description && <div className="text-[10px] text-[#8b9bb4] mt-0.5">{sk.description}</div>}
+                            {sk.desc && <div className="text-[10px] text-[#8b9bb4] mt-0.5">{tr(sk.desc)}</div>}
                           </div>
                         ))}
                       </div>

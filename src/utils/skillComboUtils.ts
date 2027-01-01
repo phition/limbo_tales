@@ -519,7 +519,7 @@ export function getActualSkillTargetMonsters<T extends BattleMonsterTarget>(
   // 2. 적 전체 광역 공격: 살아있는 모든 적
   const isAoe = skill !== 'basic' && (
     skill.targetType === 'all_enemies' ||
-    (skill.description && skill.description.includes('전체') && !skill.targetType?.includes('allie'))
+    (skill.targetType !== 'single_enemy' && skill.description && skill.description.includes('전체') && !skill.targetType?.includes('allie'))
   );
   if (isAoe) {
     return aliveMonsters;
@@ -586,7 +586,7 @@ export function isComboReadyForBattleTarget<T extends BattleMonsterTarget>(
 ): ComboMatchResult<T> | null {
   const isAoe = Boolean(skill !== 'basic' && (
     skill.targetType === 'all_enemies' ||
-    (skill.description && skill.description.includes('전체') && !skill.targetType?.includes('allie'))
+    (skill.targetType !== 'single_enemy' && skill.description && skill.description.includes('전체') && !skill.targetType?.includes('allie'))
   ));
 
   // 실제 타격 대상들 산출 (전열/후열 포지션 보너스 엄격 필터링)
@@ -900,14 +900,14 @@ export function checkEquipmentProc(hero: Mercenary): EquipmentProcResult | null 
   if (equips.length === 0) return null;
 
   // 인챈트가 붙은 장비 탐색
-  const enchanted = equips.filter(e => e.enchantPrefix || e.enchantSuffix);
+  const enchanted = equips.filter(e => e.prefix || e.suffix || e.enchantPrefix || e.enchantSuffix);
   if (enchanted.length === 0) return null;
 
   // 25% 기본 발동 확률
   if (Math.random() > 0.25) return null;
 
   const targetEquip = enchanted[Math.floor(Math.random() * enchanted.length)];
-  const opt = targetEquip.enchantPrefix || targetEquip.enchantSuffix;
+  const opt = targetEquip.prefix || targetEquip.suffix || targetEquip.enchantPrefix || targetEquip.enchantSuffix;
   const optName = opt?.name || '마도 룬';
 
   let procName = '에테르 공명 검기';

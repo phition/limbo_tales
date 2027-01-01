@@ -90,24 +90,7 @@ export const checkPendingBackgroundTimeout = (gm: GameManager): boolean => {
         localStorage.removeItem(BACKGROUND_IN_DUNGEON_KEY);
 
         if (dungeonSession) {
-          gm.dungeonFloor = dungeonSession.dungeonFloor || gm.dungeonFloor || 1;
-          gm.dungeonDangerLevel = dungeonSession.dungeonDangerLevel || 0;
-          gm.isOvercharged = !!dungeonSession.isOvercharged;
-          if (dungeonSession.isEmergencyEscapeBattle !== undefined) {
-            gm.isEmergencyEscapeBattle = !!dungeonSession.isEmergencyEscapeBattle;
-          }
-          if (dungeonSession.pendingEventBattleId !== undefined) {
-            gm.pendingEventBattleId = dungeonSession.pendingEventBattleId || null;
-          }
-          if (Array.isArray(dungeonSession.dungeonInventory)) {
-            gm.dungeonInventory = dungeonSession.dungeonInventory;
-          }
-          if (Array.isArray(dungeonSession.pendingLoot)) {
-            gm.pendingLoot = dungeonSession.pendingLoot;
-          }
-          if (dungeonSession.campCooldown !== undefined) {
-            gm.campCooldown = dungeonSession.campCooldown;
-          }
+          gm.applyDungeonSession(dungeonSession);
 
           const targetScreen = dungeonSession.screen === 'battle' ? 'battle' : 'exploration';
           gm.navigateTo(targetScreen);
@@ -138,6 +121,7 @@ const onAppEnterBackground = () => {
   } catch (_) {}
 
   const gm = GameManager.getInstance();
+  if (gm.isAccountLoading()) return; // 계정 데이터를 불러오기 전에는 세션과 세이브를 건드리지 않음
   const now = Date.now();
   const inDungeon = gm.currentScreen === 'exploration' || gm.currentScreen === 'battle';
 
@@ -168,6 +152,10 @@ const onAppEnterBackground = () => {
  */
 const onAppResumeForeground = () => {
   const gm = GameManager.getInstance();
+  if (gm.isAccountLoading()) {
+    SoundManager.getInstance().resumeBgm();
+    return;
+  }
 
   if (bgTimerId) {
     clearTimeout(bgTimerId);

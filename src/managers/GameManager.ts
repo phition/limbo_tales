@@ -100,6 +100,7 @@ import {
   detectWeaponType,
   getWeaponTrait,
   detectAccessoryType,
+  getEquipmentEnhanceLevel,
   rollForgeItemRarity,
   applyForgeRarityBonus,
   getForgeRarityRates,
@@ -188,21 +189,29 @@ export class GameManager {
   public marketStock: Record<string, { current: number; restockAt?: number }> = {};
   
   // ── 🌌 차원 네메시스 (Dimensional Nemesis) 월드 레이드 상태 ──
-  public nemesisState: NemesisState = {
-    totalDamage: 0,
-    highestDamage: 0,
-    currentBossHp: NEMESIS_BOSS_CONFIG.maxHp,
-    maxBossHp: NEMESIS_BOSS_CONFIG.maxHp,
-    phase: 1,
-    claimedMilestones: [],
-    dailyAttempts: 3,
-    lastDate: new Date().toISOString().slice(0, 10),
-    cycleStartTime: Date.now(),
-    lastPlunderCheckTime: Date.now(),
-    lastHpRegenTime: Date.now(),
-    windowStartHp: NEMESIS_BOSS_CONFIG.maxHp,
-    isDefeated: false,
-  };
+  public nemesisState: NemesisState = GameManager.createDefaultNemesisState();
+  private static createDefaultNemesisState(): NemesisState {
+    return {
+      totalDamage: 0,
+      highestDamage: 0,
+      currentBossHp: NEMESIS_BOSS_CONFIG.maxHp,
+      maxBossHp: NEMESIS_BOSS_CONFIG.maxHp,
+      phase: 1,
+      claimedMilestones: [],
+      dailyAttempts: 3,
+      lastDate: GameManager.getLocalDateKey(),
+      cycleStartTime: Date.now(),
+      lastPlunderCheckTime: Date.now(),
+      lastHpRegenTime: Date.now(),
+      windowStartHp: NEMESIS_BOSS_CONFIG.maxHp,
+      isDefeated: false,
+    };
+  }
+
+  /** 기기 현지 시각 기준 날짜(YYYY-MM-DD). UTC를 쓰면 한국에서는 일일 초기화가 오전 9시에 일어남 */
+  public static getLocalDateKey(d: Date = new Date()): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
   private isWednesdayResetting: boolean = false;
 
   // ── 🏰 차원 영지 침공 (Dimensional Estate Invasion) 상태 ──
@@ -262,6 +271,9 @@ export class GameManager {
   public mercenaryManageCharges: number = 1; // 👥 던전 용병 관리 횟수 (최초 1회, 야영 시 1회 충전, 최대 1회)
   public inTransitHero: { targetSlot: number; heroId: string; heroName: string; turnsLeft: number } | null = null; // 🚚 긴급 이송 대기
   public isOvercharged: boolean = false;
+  public torchTurns: number = 0; // 🔥 횃불 남은 탐색 횟수 (전투를 다녀와도 유지)
+  public isEtherTorch: boolean = false;
+  public aviciLastMilestone: number = -1; // 🌌 이번 무간도 원정에서 마지막으로 조우한 군주의 위험도 (-1: 미설정)
   public unlockedDungeonFloor: number = 1;
   public hasEnteredDungeon: boolean = false;
   public hasReturnedFromDungeon: boolean = false;
@@ -411,6 +423,21 @@ export class GameManager {
   private listeners: Record<string, Array<(data?: unknown) => void>> = {};
   private cloudSaveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private isCheckingQuests: boolean = false;
+  // 🛡️ 저장 보호: 기본값 생성 중이거나 계정 데이터를 아직 불러오지 못한 동안에는 저장하지 않음 (초기 데이터가 기존 세이브를 덮어쓰는 문제 방지)
+  private isInitializingDefaults: boolean = false;
+  private accountLoading: boolean = true;
+  // ☁️ 클라우드 세이브 내용을 확인한 뒤에만 업로드 허용
+  private cloudSyncReady: boolean = false;
+
+  public isAccountLoading(): boolean {
+    return this.accountLoading;
+  }
+
+  /** 계정 데이터 적용 완료. cloudChecked=false면 로컬 저장만 허용하고 클라우드 업로드는 재확인 전까지 보류 */
+  public finishAccountLoad(cloudChecked: boolean): void {
+    this.accountLoading = false;
+    this.cloudSyncReady = cloudChecked;
+  }
 
 
   private constructor() {
@@ -733,6 +760,16 @@ export class GameManager {
   }
 
   public initDefaultData(): void {
+    const wasInitializing = this.isInitializingDefaults;
+    this.isInitializingDefaults = true;
+    try {
+      this.buildDefaultData();
+    } finally {
+      this.isInitializingDefaults = wasInitializing;
+    }
+  }
+
+  private buildDefaultData(): void {
     // 1. 건물 완전 초기화 (INITIAL_BUILDINGS 기본 레벨/해금 상태로 복원)
     this.buildings = JSON.parse(JSON.stringify(INITIAL_BUILDINGS));
 
@@ -782,6 +819,22 @@ export class GameManager {
     this.activeCatalysts = [];
     this.backpackCapacity = 16;
     this.lastSelectedBagId = 'medium';
+    this.currentMonsters = [];
+    this.pendingLoot = [];
+    this.inTransitHero = null;
+    this.hasReturnedFromDungeon = false;
+    this.torchTurns = 0;
+    this.isEtherTorch = false;
+    this.aviciLastMilestone = -1;
+
+    // 계정별 진행 상태 (이전 계정 값이 남지 않도록 초기화)
+    this.nemesisState = GameManager.createDefaultNemesisState();
+    this.hasChronoCompass = false;
+    this.arenaStreak = 0;
+    this.marketStock = {};
+    this.purifiedEquipmentHistory = [];
+    this.offlineReport = null;
+    this.lastOfflineReport = null;
 
     // 7. 아레나 / 성화 / 병동 / 유대 초기화
     this.currentArenaRank = 850;
@@ -805,7 +858,7 @@ export class GameManager {
     this.bonfireAdCharges = 5;
     this.wagonAdCharges = 0;
     this.hasCatalystCharge = false;
-    this.lastAdDailyResetDate = new Date().toISOString().slice(0, 10);
+    this.lastAdDailyResetDate = GameManager.getLocalDateKey();
     this.infirmaryPatients = [];
     this.bonds = {};
     this.citadelSupplies = {
@@ -1518,6 +1571,11 @@ export class GameManager {
 
     this.tickerInterval = setInterval(() => {
       this.tickCount += 1;
+      // 숨겨진 탭이나 절전으로 틱이 멈췄던 시간은 부재 중 정산으로 보충
+      if (this.lastTickTimestamp && Date.now() - this.lastTickTimestamp >= 10000) {
+        this.processOfflineProgress();
+        this.emit('resourcesChanged');
+      }
       this.lastTickTimestamp = Date.now();
       let changed = false;
 
@@ -2171,12 +2229,12 @@ export class GameManager {
     return stateChanged;
   }
 
-  public on(event: string, callback: (data?: unknown) => void): void {
+  public on(event: string, callback: (data?: any) => void): void {
     if (!this.listeners[event]) this.listeners[event] = [];
     this.listeners[event].push(callback);
   }
 
-  public off(event: string, callback: (data?: unknown) => void): void {
+  public off(event: string, callback: (data?: any) => void): void {
     if (!this.listeners[event]) return;
     this.listeners[event] = this.listeners[event].filter(cb => cb !== callback);
   }
@@ -3498,7 +3556,35 @@ export class GameManager {
     }
   }
 
+  /** 퀘스트 보상 장비의 고유 기본 스탯 (이름이 같은 일반 제작 장비의 스탯으로 바뀌는 문제 방지, 기존 보유 장비도 함께 복구) */
+  private static questRewardBaseStats: Record<string, EquipmentItem['stats']> | null = null;
+  private static getQuestRewardBaseStats(id: string): EquipmentItem['stats'] | undefined {
+    if (!GameManager.questRewardBaseStats) {
+      const map: Record<string, EquipmentItem['stats']> = {};
+      INITIAL_QUESTS.forEach(q => {
+        [q.rewards?.equipment, ...(q.epicStory?.choices || []).map(c => c.rewards?.equipment)].forEach(eq => {
+          // 이름 검색을 건너뛰고 표시 스탯에서 강화 수치만 역산
+          if (!eq) return;
+          const base = getEquipmentBaseStats({ ...eq, baseName: eq.id, baseStats: undefined }) as Record<string, number>;
+          // 역산 과정의 반올림 오차를 보정해 보상에 표시된 수치 이상이 되도록 맞춤
+          const shown = eq.stats as Record<string, number>;
+          for (let i = 0; i < 10; i++) {
+            const now = recalculateEquipmentStats({ ...eq, baseName: eq.id, baseStats: base }, eq.level) as Record<string, number>;
+            const low = Object.keys(shown).filter(k => (now[k] ?? 0) < shown[k]);
+            if (low.length === 0) break;
+            low.forEach(k => { base[k] = (base[k] || 0) + 1; });
+          }
+          map[eq.id] = base;
+        });
+      });
+      GameManager.questRewardBaseStats = map;
+    }
+    return GameManager.questRewardBaseStats[id];
+  }
+
   public recalculateItemStats(item: EquipmentItem): void {
+    const questBase = GameManager.getQuestRewardBaseStats(item.id);
+    if (questBase) item.baseStats = { ...questBase };
     item.stats = recalculateEquipmentStats(item, item.level, this.getForgeRecipes());
   }
 
@@ -4019,6 +4105,7 @@ export class GameManager {
     const skillNotice = hasSkill ? ` | 기본 공격 대체 고유스킬 [${item.prefix!.grantedSkill!.name}] 획득!` : '';
     SoundManager.getInstance().play('forge_success');
     this.addLog(`🌟 [마도 인챈트 대성공!] (성공 확률: ${successRate}%) [${item.name} +${item.level}]에 [${chosen.name}] 부여! (${item.prefix?.description || item.suffix?.description || chosen.description})${skillNotice}`, 'reward');
+    if (isPure) this.updateQuestObjective('Q_ENCHANT_MASTER', 0, 1);
     this.reconcileEquipment();
     this.emit('inventoryUpdated', this.equipmentInventory);
     this.saveGame();
@@ -4160,12 +4247,13 @@ export class GameManager {
 
     // 💍 [악세사리 강화 고유 효과]: 목걸이 = 1강당 1% 흡혈, 부적 = 1강당 올스탯 +1%
     const heroAcc = hero.equipment?.accessory;
-    if (heroAcc && heroAcc.enhanceLevel && heroAcc.enhanceLevel > 0) {
+    const accEnhance = getEquipmentEnhanceLevel(heroAcc);
+    if (heroAcc && accEnhance > 0) {
       const accType = detectAccessoryType(heroAcc);
       if (accType === 'necklace') {
-        drainPercent += heroAcc.enhanceLevel * 1.0; // 목걸이: 1강당 1% 흡혈 (10강 = 10%)
+        drainPercent += accEnhance * 1.0; // 목걸이: 1강당 1% 흡혈 (10강 = 10%)
       } else if (accType === 'amulet') {
-        const amuletMult = 1 + (heroAcc.enhanceLevel * 0.01); // 부적: 1강당 올스탯 +1% (10강 = 10%)
+        const amuletMult = 1 + (accEnhance * 0.01); // 부적: 1강당 올스탯 +1% (10강 = 10%)
         atk = Math.floor(atk * amuletMult);
         def = Math.floor(def * amuletMult);
         spd = Math.floor(spd * amuletMult);
@@ -4903,7 +4991,7 @@ export class GameManager {
       // 💍 [반지 악세사리 강화 효과] 1강당 마나 소모량 1% 감소 (10강 = 10% 감소)
       const heroAcc = hero.equipment?.accessory;
       if (heroAcc && detectAccessoryType(heroAcc) === 'ring') {
-        const ringEnhance = heroAcc.enhanceLevel || 0;
+        const ringEnhance = getEquipmentEnhanceLevel(heroAcc);
         if (ringEnhance > 0) {
           const ringDiscount = 1 - Math.min(0.25, ringEnhance * 0.01);
           cost = Math.max(1, Math.round(cost * ringDiscount));
@@ -6496,6 +6584,11 @@ export class GameManager {
       this.addLog(`📜 [회고록 쪽지 발견] ${floor}층의 서사가 적힌 [${floor}층 회고록 쪽지]를 발견했습니다! (심연의 백과 등록용)`, 'reward');
     }
 
+    // 🌑 [암흑 정수] 백과 등록에 50개가 필요하지만 퀘스트로 10개만 얻을 수 있었으므로 6층 이상 보스에서 획득
+    if (hasBoss && floor >= 6) {
+      rawResources['dark_essence'] = (rawResources['dark_essence'] || 0) + (floor >= 9 ? 3 : 2);
+    }
+
     // 🏛️ [구세계 오파츠 드랍] 멸망 이전 세계의 흔적이 남은 백과 등록용 오파츠 (보스 45%, 엘리트 18%, 일반 8%)
     const oopartsDropRate = hasBoss ? 0.45 : (hasElite ? 0.18 : 0.08);
     if (floor <= 10 && Math.random() < oopartsDropRate) {
@@ -6556,7 +6649,10 @@ export class GameManager {
     });
 
     const finalResources: Record<string, number> = {};
-    const top4 = sortedEntries.slice(0, 4);
+    // 백과 등록용 수집품은 획득 안내가 이미 나갔으므로 종류 제한에서 제외
+    const isCollectible = (key: string) => key.startsWith('memoir_note_') || key.startsWith('ooparts_') || key.startsWith('relic_floor_') || key === 'dark_essence';
+    const limited = sortedEntries.filter(([key]) => !isCollectible(key));
+    const top4 = [...sortedEntries.filter(([key]) => isCollectible(key)), ...limited.slice(0, 4)];
     for (const [res, amt] of top4) {
       finalResources[res] = amt;
       const meta = GameManager.getResourceMeta(res);
@@ -6564,7 +6660,7 @@ export class GameManager {
     }
 
     // 4종류를 초과하여 제외된 기타 자원은 1개당 5 골드로 자동 환산 보너스 지급 (골드 50% 감소)
-    const discarded = sortedEntries.slice(4);
+    const discarded = limited.slice(4);
     if (discarded.length > 0) {
       let extraGold = 0;
       discarded.forEach(([_, amt]) => { extraGold += amt * 5; });
@@ -8177,11 +8273,12 @@ export class GameManager {
       const branch = q.epicStory.choices.find(c => c.id === chosenRewardType);
       if (branch) {
         if (chosenRewardType === 'expedition') {
-          // 결사대 무장(원정 강화)은 오직 장비, 골드, 에테르, 보급품으로만 구성
+          // 결사대 무장(원정 강화)은 선택지에 적힌 장비, 골드, 에테르, 보급품, 자원으로 구성
           activeRewards = {
             gold: branch.rewards.gold ?? q.rewards.gold,
             ether: branch.rewards.ether ?? q.rewards.ether,
             supplies: branch.rewards.supplies,
+            resources: branch.rewards.resources,
             equipment: branch.rewards.equipment
           };
           this.addLog(`⚔️ [원정 결사대 육성 선택] ${branch.flavorChoice}`, 'story');
@@ -9005,7 +9102,7 @@ export class GameManager {
   public checkNemesisDailyReset(): void {
     if (!this.isNemesisInvasionActive()) return;
     this.checkNemesisWednesdayReset();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = GameManager.getLocalDateKey();
     if (this.nemesisState.lastDate !== today) {
       this.nemesisState.lastDate = today;
       this.nemesisState.dailyAttempts = 3;
@@ -9071,6 +9168,7 @@ export class GameManager {
       this.nemesisState.parts.head.maxHp = headCfg.maxHp;
       this.nemesisState.parts.body.maxHp = bodyCfg.maxHp;
       this.nemesisState.parts.tail.maxHp = tailCfg.maxHp;
+      Object.values(this.nemesisState.parts).forEach(p => { p.currentHp = Math.min(p.currentHp, p.maxHp); });
       this.nemesisState.currentBossHp = Object.values(this.nemesisState.parts).reduce((sum, p) => sum + (p.isDefeated ? 0 : Math.max(0, p.currentHp)), 0);
       stateChanged = true;
     }
@@ -9380,7 +9478,17 @@ export class GameManager {
     return { isReady: true, count };
   }
 
-  /** 네메시스 토벌전 종료 후 대미지 기록 및 정산 */
+  /** 네메시스 토벌전 개시: 일일 도전 횟수 1회 소모 (중도 이탈로 무한 재도전하는 것을 방지) */
+  public consumeNemesisAttempt(): boolean {
+    this.checkNemesisDailyReset();
+    if (this.nemesisState.dailyAttempts <= 0) return false;
+    this.nemesisState.dailyAttempts -= 1;
+    this.saveGame();
+    this.emit('nemesisUpdated', this.nemesisState);
+    return true;
+  }
+
+  /** 네메시스 토벌전 종료 후 대미지 기록 및 정산 (도전 횟수는 consumeNemesisAttempt에서 차감) */
   public recordNemesisDamage(
     damage: number, 
     _participatingHeroIds: string[] = [],
@@ -9391,11 +9499,6 @@ export class GameManager {
     isNewRecord: boolean;
     bossPhaseChanged: boolean;
   } {
-    this.checkNemesisDailyReset();
-    if (this.nemesisState.dailyAttempts > 0) {
-      this.nemesisState.dailyAttempts -= 1;
-    }
-
     const prevPhase = this.nemesisState.phase;
     this.nemesisState.totalDamage += damage;
     const isNewRecord = damage > this.nemesisState.highestDamage;
@@ -9555,7 +9658,7 @@ export class GameManager {
    * 🌌 네메시스 월드 보스 체력 완전 복구:
    * 전체 체력 1,250만 HP 및 3대 부위(머리 400만, 몸통 500만, 꼬리 350만)를 100% 완전 회복하고 부활시킵니다.
    */
-  public restoreNemesisHealth(syncRemote: boolean = true, skipLog: boolean = false): void {
+  public restoreNemesisHealth(syncRemote: boolean = true, skipLog: boolean = false, forceRemote: boolean = false): void {
     const headCfg = NEMESIS_BOSS_CONFIG.parts.head;
     const bodyCfg = NEMESIS_BOSS_CONFIG.parts.body;
     const tailCfg = NEMESIS_BOSS_CONFIG.parts.tail;
@@ -9605,7 +9708,7 @@ export class GameManager {
 
     if (syncRemote) {
       try {
-        FirebaseService.getInstance().restoreNemesisWorldBossHp(this.nemesisState.cycleStartTime).then(remote => {
+        FirebaseService.getInstance().restoreNemesisWorldBossHp(this.nemesisState.cycleStartTime, forceRemote).then(remote => {
           if (remote) {
             this.applyRemoteNemesisData(remote);
           }
@@ -11336,7 +11439,7 @@ export class GameManager {
       tier: targetTier,
       level: targetTier,
       rarity: rarity,
-      baseStats: { ...chosen.baseStats },
+      baseStats: { ...finalStats }, // 등급 보너스까지 기본 스탯으로 저장해야 재접속 후에도 유지됨
       stats: finalStats,
       description: `[심연 발굴 무구] ${chosen.description}`,
       icon: chosen.icon,
@@ -11344,6 +11447,7 @@ export class GameManager {
       suffix: rolledSuffix,
       affinity: chosen.affinity
     };
+    item.stats = recalculateEquipmentStats(item, item.level);
 
     return corruptEquipment(sanitizeEquipmentEnchantSkills(item));
   }
@@ -12161,6 +12265,7 @@ export class GameManager {
     this.currentScreen = 'citadel';
     this.currentSceneContext = 'citadel';
     this.dungeonInventory = [];
+    this.currentMonsters = [];
     this.dungeonFloor = 1;
     this.dungeonDangerLevel = 0;
     this.isOvercharged = false;
@@ -12238,6 +12343,7 @@ export class GameManager {
   public resolvePartyWipeout(reason: string = '심연 탐험 중 전멸'): void {
     const hasWhistle = this.activeCatalysts.includes('dimensional_whistle');
     const lostCount = this.dungeonInventory.length;
+    const wipeFloor = this.dungeonFloor; // 아래에서 1층으로 초기화되기 전에 전사 층을 보존
 
     if (hasWhistle && lostCount > 0) {
       const recoverPct = Math.floor(Math.random() * 41) + 10; // 10% ~ 50%
@@ -12293,7 +12399,7 @@ export class GameManager {
       });
 
       for (const h of heroesToBury) {
-        this.buryFallenHero(h, this.dungeonFloor, '심연의 마물');
+        this.buryFallenHero(h, wipeFloor, '심연의 마물');
       }
     }
 
@@ -12513,7 +12619,7 @@ export class GameManager {
   // ================= 🎬 광고 보상형 순환 및 번들링 헬퍼 =================
   /** 일일 무료 광고 충전 리셋 (매일 자정 00:00 기준) */
   public checkAdDailyReset(): void {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = GameManager.getLocalDateKey();
     if (this.lastAdDailyResetDate !== todayStr) {
       this.bonfireAdCharges = 5;
       this.wagonAdCharges = 0; // 견고한 짐수레는 기본 무료 없이 광고 1회당 1회 사용
@@ -12687,11 +12793,11 @@ export class GameManager {
 
     if (cleanBaseName && cleanReqName) {
       if (cleanBaseName === cleanReqName) return true;
-      if (cleanBaseName.includes(cleanReqName) || cleanReqName.includes(cleanBaseName)) return true;
+      // 일부만 같은 이름은 인정하지 않음 (예: '반지'가 모든 반지 항목을 채우는 문제). 기본 이름이 없는 예전 장비만 표시 이름으로 확인
+      if (!e.baseName && cleanBaseName.endsWith(cleanReqName)) return true;
     }
 
     if (e.baseName === req.name || e.name === req.name) return true;
-    if (e.name && e.name.includes(req.name)) return true;
 
     return false;
   }
@@ -13202,6 +13308,7 @@ export class GameManager {
   }
 
   public saveGame(): void {
+    if (this.isInitializingDefaults || this.accountLoading) return;
     try {
       const now = Date.now();
       const data = {
@@ -13387,53 +13494,81 @@ export class GameManager {
   }
 
   // ── 🌀 던전 & 전투 턴 단위 실시간 세션 스냅샷 관리 ─────────────────────────
-  public saveBattleSnapshot(snapshot: any): void {
+  private writeDungeonSession(screen: 'exploration' | 'battle', battleSnapshot?: any): void {
     try {
-      const raw = localStorage.getItem('limbo_dungeon_session');
-      const session = raw ? JSON.parse(raw) : {};
-      session.screen = 'battle';
-      session.dungeonFloor = this.dungeonFloor;
-      session.dungeonDangerLevel = this.dungeonDangerLevel;
-      session.isOvercharged = this.isOvercharged;
-      session.isEmergencyEscapeBattle = this.isEmergencyEscapeBattle;
-      session.pendingEventBattleId = this.pendingEventBattleId;
-      session.dungeonInventory = this.dungeonInventory;
-      session.pendingLoot = this.pendingLoot;
-      session.campCooldown = this.campCooldown;
-      session.battleSnapshot = snapshot;
-      session.savedAt = Date.now();
+      const session = this.getDungeonSession() || {}; // 다른 계정의 세션이면 새로 시작
+      Object.assign(session, {
+        ownerUid: this.currentUserId,
+        screen,
+        dungeonFloor: this.dungeonFloor,
+        dungeonDangerLevel: this.dungeonDangerLevel,
+        isOvercharged: this.isOvercharged,
+        isEmergencyEscapeBattle: this.isEmergencyEscapeBattle,
+        pendingEventBattleId: this.pendingEventBattleId,
+        isDoppelgangerBattle: this.isDoppelgangerBattle,
+        isEncounterPvP: this.isEncounterPvP,
+        encounterVisitorRecord: this.encounterVisitorRecord,
+        dungeonInventory: this.dungeonInventory,
+        pendingLoot: this.pendingLoot,
+        campCooldown: this.campCooldown,
+        activeCatalysts: this.activeCatalysts,
+        hasSoulLanternRevive: this.hasSoulLanternRevive,
+        inTransitHero: this.inTransitHero,
+        mercenaryManageCharges: this.mercenaryManageCharges,
+        expeditionTriggeredEventIds: this.expeditionTriggeredEventIds,
+        encounterEventTriggeredThisRun: this.encounterEventTriggeredThisRun,
+        torchTurns: this.torchTurns,
+        isEtherTorch: this.isEtherTorch,
+        aviciLastMilestone: this.aviciLastMilestone,
+        savedAt: Date.now(),
+      });
+      if (battleSnapshot !== undefined) {
+        session.battleSnapshot = battleSnapshot;
+        session.currentMonsters = this.currentMonsters;
+      }
       localStorage.setItem('limbo_dungeon_session', JSON.stringify(session));
     } catch (err) {
-      console.warn('[GameManager] saveBattleSnapshot 실패:', err);
+      console.warn('[GameManager] 던전 세션 저장 실패:', err);
     }
   }
 
+  public saveBattleSnapshot(snapshot: any): void {
+    this.writeDungeonSession('battle', snapshot);
+  }
+
   public saveDungeonSession(screen: 'exploration' | 'battle' = 'exploration'): void {
-    try {
-      const raw = localStorage.getItem('limbo_dungeon_session');
-      const session = raw ? JSON.parse(raw) : {};
-      session.screen = screen;
-      session.dungeonFloor = this.dungeonFloor;
-      session.dungeonDangerLevel = this.dungeonDangerLevel;
-      session.isOvercharged = this.isOvercharged;
-      session.isEmergencyEscapeBattle = this.isEmergencyEscapeBattle;
-      session.pendingEventBattleId = this.pendingEventBattleId;
-      session.dungeonInventory = this.dungeonInventory;
-      session.pendingLoot = this.pendingLoot;
-      session.campCooldown = this.campCooldown;
-      session.savedAt = Date.now();
-      localStorage.setItem('limbo_dungeon_session', JSON.stringify(session));
-    } catch (err) {
-      console.warn('[GameManager] saveDungeonSession 실패:', err);
-    }
+    this.writeDungeonSession(screen);
+  }
+
+  /** 저장된 던전 세션을 메모리에 되돌림 (세션에 없는 값은 현재 값을 유지) */
+  public applyDungeonSession(session: any): void {
+    if (!session) return;
+    this.dungeonFloor = session.dungeonFloor || this.dungeonFloor || 1;
+    this.dungeonDangerLevel = session.dungeonDangerLevel || 0;
+    this.isOvercharged = !!session.isOvercharged;
+    if (session.isEmergencyEscapeBattle !== undefined) this.isEmergencyEscapeBattle = !!session.isEmergencyEscapeBattle;
+    if (session.pendingEventBattleId !== undefined) this.pendingEventBattleId = session.pendingEventBattleId || null;
+    if (session.isDoppelgangerBattle !== undefined) this.isDoppelgangerBattle = !!session.isDoppelgangerBattle;
+    if (session.isEncounterPvP !== undefined) this.isEncounterPvP = !!session.isEncounterPvP;
+    if (session.encounterVisitorRecord !== undefined) this.encounterVisitorRecord = session.encounterVisitorRecord || null;
+    if (Array.isArray(session.dungeonInventory)) this.dungeonInventory = session.dungeonInventory;
+    if (Array.isArray(session.pendingLoot)) this.pendingLoot = session.pendingLoot;
+    if (session.campCooldown !== undefined) this.campCooldown = session.campCooldown;
+    if (Array.isArray(session.activeCatalysts)) this.activeCatalysts = session.activeCatalysts;
+    if (session.hasSoulLanternRevive !== undefined) this.hasSoulLanternRevive = !!session.hasSoulLanternRevive;
+    if (session.inTransitHero !== undefined) this.inTransitHero = session.inTransitHero || null;
+    if (session.mercenaryManageCharges !== undefined) this.mercenaryManageCharges = session.mercenaryManageCharges;
+    if (Array.isArray(session.expeditionTriggeredEventIds)) this.expeditionTriggeredEventIds = session.expeditionTriggeredEventIds;
+    if (session.encounterEventTriggeredThisRun !== undefined) this.encounterEventTriggeredThisRun = !!session.encounterEventTriggeredThisRun;
+    if (session.torchTurns !== undefined) this.torchTurns = Number(session.torchTurns) || 0;
+    if (session.isEtherTorch !== undefined) this.isEtherTorch = !!session.isEtherTorch;
+    if (session.aviciLastMilestone !== undefined) this.aviciLastMilestone = Number(session.aviciLastMilestone);
+    if (session.battleSnapshot && Array.isArray(session.currentMonsters)) this.currentMonsters = session.currentMonsters;
   }
 
   public getBattleSnapshot(): any | null {
     try {
-      const raw = localStorage.getItem('limbo_dungeon_session');
-      if (!raw) return null;
-      const session = JSON.parse(raw);
-      return session.battleSnapshot || null;
+      return this.getDungeonSession()?.battleSnapshot || null;
     } catch {
       return null;
     }
@@ -13443,7 +13578,9 @@ export class GameManager {
     try {
       const raw = localStorage.getItem('limbo_dungeon_session');
       if (!raw) return null;
-      return JSON.parse(raw);
+      const session = JSON.parse(raw);
+      if (session?.ownerUid && session.ownerUid !== this.currentUserId) return null; // 다른 계정의 세션은 무시
+      return session;
     } catch {
       return null;
     }
@@ -13470,6 +13607,9 @@ export class GameManager {
     this.pendingEventBattleId = null;
     this.encounterEventTriggeredThisRun = false;
     this.encounterVisitorRecord = null;
+    this.torchTurns = 0;
+    this.isEtherTorch = false;
+    this.aviciLastMilestone = -1;
     this.clearExpeditionBuffs();
     try {
       localStorage.removeItem('limbo_dungeon_session');
@@ -13492,10 +13632,11 @@ export class GameManager {
    */
   public clearForLogout(): void {
     this.cancelPendingCloudSave();
+    this.accountLoading = true;
+    this.cloudSyncReady = false;
     this.currentUserId = 'guest';
-    try {
-      localStorage.removeItem('limbo_dungeon_session');
-    } catch (_) {}
+    this.currentScreen = 'citadel';
+    // 던전 세션에는 소유 계정이 기록되므로 지우지 않음 (같은 계정이 다시 접속하면 전투를 이어서 진행)
     this.initDefaultData();
     this.party = [];
     this.cemetery = [];
@@ -13506,9 +13647,9 @@ export class GameManager {
     this.customSkills = {};
     this.logs = [];
     this.bossClearTimes = {};
-    this.bestAbyss10FClearTime = null;
+    this.bestAbyss10FClearTime = 0;
     this.maxAviciDangerReached = 0;
-    this.aviciBossBonusClaimed = false;
+    this.aviciBossBonusClaimed = { archeosNormal: false, archeosOvercharged: false };
     this.bestAviciTimeAttackBonus = 0;
     this.pgsPurificationQuestsClaimed = [];
     this.pgsAviciTiersClaimed = 0;
@@ -13521,7 +13662,6 @@ export class GameManager {
     this.unlockedDungeonFloor = 1;
     this.unlockedAviciTier = 0;
     this.bonds = {};
-    this.citadelSupplies = 0;
     this.backpackCapacity = 20;
     this.lastSelectedBagId = 'bag_basic';
     this.tavernArrivalSecondsLeft = 0;
@@ -13544,6 +13684,7 @@ export class GameManager {
 
   /** 실시간 클라우드 자동 저장 (Firebase Realtime DB 즉시 동기화) */
   public triggerDebouncedCloudSave(): void {
+    if (!this.cloudSyncReady) return;
     // 🛡️ 게스트 또는 미로그인 상태에서는 클라우드 자동 저장을 수행하지 않음
     if (!this.currentUserId || this.currentUserId === 'guest') {
       return;
@@ -13563,6 +13704,7 @@ export class GameManager {
 
   /** 클라우드 진행 데이터 수동/즉시 저장 */
   public async saveToCloud(): Promise<boolean> {
+    if (!this.cloudSyncReady) return false;
     // 🛡️ 게스트 또는 미로그인 상태에서는 클라우드 저장을 조용히 건너뜀
     if (!this.currentUserId || this.currentUserId === 'guest') {
       return false;
@@ -13661,6 +13803,7 @@ export class GameManager {
     const cloudData = await fb.loadProgress();
     if (cloudData) {
       this.applyCloudProgress(cloudData);
+      this.finishAccountLoad(true);
       return true;
     }
     return false;
@@ -13765,6 +13908,15 @@ export class GameManager {
   /** 클라우드 데이터 파싱 및 게임 상태에 덮어쓰기 */
   public applyCloudProgress(parsed: Record<string, unknown>): void {
     if (!parsed) return;
+    // Firebase RTDB는 빈 배열과 null을 저장하지 않으므로, 정상 저장본에 항목이 없으면 비어 있는 것으로 해석
+    if (parsed.lastSavedAt) {
+      parsed = { ...parsed };
+      for (const key of ['equipmentInventory', 'skillBookInventory', 'dungeonInventory', 'infirmaryPatients', 'expeditionBuffs']) {
+        if (parsed[key] === undefined) parsed[key] = [];
+      }
+      if (parsed.bonds === undefined) parsed.bonds = {};
+      if (parsed.activeAncestralBlessing === undefined) this.activeAncestralBlessing = null;
+    }
 
     if (parsed.resources) {
       this.resources = parsed.resources as typeof this.resources;
@@ -13906,7 +14058,7 @@ export class GameManager {
     if (parsed.lastTickTimestamp) this.lastTickTimestamp = parsed.lastTickTimestamp as number;
     else if (parsed.lastSavedAt) this.lastTickTimestamp = parsed.lastSavedAt as number;
     if (parsed.offlineReport && typeof parsed.offlineReport === 'object') {
-      if ((parsed.offlineReport.elapsedSeconds || 0) >= 1800) {
+      if (((parsed.offlineReport as { elapsedSeconds?: number }).elapsedSeconds || 0) >= 1800) {
         this.offlineReport = parsed.offlineReport as any;
         this.lastOfflineReport = parsed.offlineReport as any;
       }
@@ -13957,13 +14109,11 @@ export class GameManager {
       this.refreshTavernPool();
     }
     if (parsed.nemesisState) {
-      this.nemesisState = { ...this.nemesisState, ...(parsed.nemesisState as Partial<NemesisState>) };
+      this.nemesisState = { ...GameManager.createDefaultNemesisState(), ...(parsed.nemesisState as Partial<NemesisState>) };
       if (this.nemesisState.dailyAttempts > 3) {
         this.nemesisState.dailyAttempts = 3;
       }
     }
-    // 🌌 네메시스 체력 100% 완전 복구 보장
-    this.restoreNemesisHealth(true);
     if (parsed.invasionState) {
       this.invasionState = { ...this.invasionState, ...(parsed.invasionState as Partial<InvasionState>) };
     }
@@ -14018,7 +14168,7 @@ export class GameManager {
       parsed.codexUnlockedTimestamps as Record<string, number> | undefined
     );
     if (parsed.isMasterAccount !== undefined) {
-      this.isMasterAccount = parsed.isMasterAccount as boolean;
+      this.isMasterAccount = Boolean(parsed.isMasterAccount) && FirebaseService.getInstance().isMasterUser();
     }
     if (parsed.hasChronoCompass !== undefined) {
       this.hasChronoCompass = Boolean(parsed.hasChronoCompass);
@@ -14108,7 +14258,7 @@ export class GameManager {
     this.resources = {
       gold: 4500, wood: 900, stone: 800, iron: 600, food: 450, ether: 350,
       herb: 120, leather: 120, silk: 90, coal: 100, bone: 90, crystal: 50, void_shard: 25,
-      prefix_stone: 15, suffix_stone: 12, pure_prefix_stone: 4, pure_suffix_stone: 3,
+      prefix_stone: 15, suffix_stone: 12, pure_prefix_stone: 4, pure_suffix_stone: 3, pure_mana_stone: 0,
       relic_floor_1: 2, relic_floor_2: 2, relic_floor_3: 0, relic_floor_4: 0, relic_floor_5: 0,
       relic_floor_6: 0, relic_floor_7: 0, relic_floor_8: 0, relic_floor_9: 0, relic_floor_10: 0
     };
@@ -14590,6 +14740,8 @@ export class GameManager {
             if (this.buildings[bId]) {
               this.buildings[bId].level = parsedB[bId].level;
               this.buildings[bId].unlocked = parsedB[bId].unlocked;
+              this.buildings[bId].construction = parsedB[bId].construction;
+              if (parsedB[bId].maxLevel !== undefined) this.buildings[bId].maxLevel = parsedB[bId].maxLevel;
               this.buildings[bId].isPaused = false; // 수동 가동 중단 기능 제거에 따른 상시 가동 상태 보장
             }
           }
@@ -14742,13 +14894,11 @@ export class GameManager {
           this.refreshTavernPool();
         }
         if (parsed.nemesisState) {
-          this.nemesisState = { ...this.nemesisState, ...(parsed.nemesisState as Partial<NemesisState>) };
+          this.nemesisState = { ...GameManager.createDefaultNemesisState(), ...(parsed.nemesisState as Partial<NemesisState>) };
           if (this.nemesisState.dailyAttempts > 3) {
             this.nemesisState.dailyAttempts = 3;
           }
         }
-        // 🌌 네메시스 체력 100% 완전 복구 보장
-        this.restoreNemesisHealth(true);
         if (parsed.invasionState) {
           this.invasionState = { ...this.invasionState, ...(parsed.invasionState as Partial<InvasionState>) };
         }
@@ -14804,7 +14954,8 @@ export class GameManager {
           parsed.codexUnlockedTimestamps as Record<string, number> | undefined
         );
         if (parsed.isMasterAccount !== undefined) {
-          this.isMasterAccount = parsed.isMasterAccount as boolean;
+          // 세이브 파일의 값만으로 관리자 권한이 생기지 않도록 로그인 계정으로 확인
+          this.isMasterAccount = Boolean(parsed.isMasterAccount) && FirebaseService.getInstance().isMasterUser();
         }
         if (parsed.hasChronoCompass !== undefined) {
           this.hasChronoCompass = Boolean(parsed.hasChronoCompass);
@@ -14817,7 +14968,7 @@ export class GameManager {
         }
         if (parsed.offlineReport && typeof parsed.offlineReport === 'object') {
           // 최소 30분(1,800초) 이상 정산 보고서만 로드, 30분 미만 잔여 데이터는 자동 초기화
-          if ((parsed.offlineReport.elapsedSeconds || 0) >= 1800) {
+          if (((parsed.offlineReport as { elapsedSeconds?: number }).elapsedSeconds || 0) >= 1800) {
             this.offlineReport = parsed.offlineReport as any;
             this.lastOfflineReport = parsed.offlineReport as any;
           } else {
@@ -14865,7 +15016,13 @@ export class GameManager {
         });
 
         this.reconcileEquipment();
+        if (parsed.bonfireAdCharges !== undefined) this.bonfireAdCharges = parsed.bonfireAdCharges as number;
+        if (parsed.wagonAdCharges !== undefined) this.wagonAdCharges = parsed.wagonAdCharges as number;
+        if (parsed.hasCatalystCharge !== undefined) this.hasCatalystCharge = parsed.hasCatalystCharge as boolean;
+        if (parsed.lastAdDailyResetDate) this.lastAdDailyResetDate = parsed.lastAdDailyResetDate as string;
+        this.checkAdDailyReset();
         this.checkAllQuestObjectives();
+        this.checkBuildingConstructions();
         this.processOfflineProgress();
         this.emit('resourcesChanged');
         this.emit('buildingUpdated');
@@ -14879,6 +15036,11 @@ export class GameManager {
       }
     } catch (e) {
       console.warn('Load fallback to default', e);
+      // 읽지 못한 세이브는 초기 데이터로 덮어쓰기 전에 따로 보관
+      try {
+        const broken = localStorage.getItem(this.getSaveKey());
+        if (broken) localStorage.setItem(`${this.getSaveKey()}_backup`, broken);
+      } catch (_) {}
       this.initDefaultData();
       return false;
     }

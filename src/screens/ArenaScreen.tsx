@@ -14,6 +14,7 @@ import { generateArenaRewardEquipment, CLASS_HONOR_SHOP_DEFINITIONS, createClass
 import { Modal } from '../components/Modal';
 import { getRarityColor, getRarityLabel, getRarityBorderStyle } from '../utils/rarity';
 import { triggerHaptic } from '../utils/haptics';
+import { registerBackButtonHandler } from '../utils/nativeBridge';
 import { NEMESIS_BOSS_CONFIG } from '../data/nemesis';
 import { NemesisView } from './NemesisView';
 import { InvasionView } from './InvasionView';
@@ -317,7 +318,46 @@ interface ArenaCombatant {
   deathCountdown?: number;
   isDead?: boolean;
   isPermanentlyDead?: boolean;
+  ccImmune?: boolean; // 행동 불능에서 막 벗어난 상태 (연속 기절/빙결 방지, 다음 행동 시 해제)
 }
+
+// ── ⚖️ 아레나 상태이상 공용 계산 ────────────────────────────────────────────
+type ArenaEffect = StatusEffect & { value?: number };
+const arenaEffects = (c: ArenaCombatant): ArenaEffect[] => (c.statusEffects || []) as ArenaEffect[];
+const hasArenaEffect = (c: ArenaCombatant, ...types: string[]) => arenaEffects(c).some(e => types.includes(e.type));
+const isArenaStunned = (c: ArenaCombatant) => hasArenaEffect(c, 'stun', 'freeze');
+
+/** 공격력/방어력 강화·약화 배율 (각 25%) */
+const getArenaAtkMult = (c: ArenaCombatant) =>
+  (hasArenaEffect(c, 'buff_atk') ? 1.25 : 1) * (hasArenaEffect(c, 'debuff_atk') ? 0.75 : 1);
+const getArenaDefMult = (c: ArenaCombatant) =>
+  (hasArenaEffect(c, 'buff_def') ? 1.25 : 1) * (hasArenaEffect(c, 'debuff_def', 'debuff') ? 0.75 : 1);
+
+/** 보호막으로 피해를 흡수하고 남은 피해와 갱신된 효과 목록을 반환 */
+const absorbWithArenaShield = (effects: StatusEffect[], dmg: number): { effects: StatusEffect[]; dmg: number } => {
+  let left = dmg;
+  const next: StatusEffect[] = [];
+  (effects as ArenaEffect[]).forEach(e => {
+    if (e.type !== 'shield' || left <= 0) { next.push(e); return; }
+    const pool = e.value ?? e.magnitude ?? 0;
+    const used = Math.min(pool, left);
+    left -= used;
+    if (pool - used > 0) next.push({ ...e, value: pool - used, magnitude: pool - used } as StatusEffect);
+  });
+  return { effects: next, dmg: left };
+};
+
+/** 화상·출혈·중독 턴당 피해 합계 */
+const getArenaDot = (c: ArenaCombatant) =>
+  arenaEffects(c).filter(e => ['burn', 'bleed', 'poison'].includes(e.type)).reduce((sum, e) => sum + (e.value ?? e.magnitude ?? 0), 0);
+
+const tickArenaEffects = (effects: StatusEffect[]): StatusEffect[] =>
+  (effects || [])
+    .map(eff => {
+      const next = (eff.duration ?? eff.turnsLeft ?? 1) - 1;
+      return { ...eff, turnsLeft: next, duration: next };
+    })
+    .filter(eff => eff.duration > 0);
 
 // ── 가짜 상대 생성 ─────────────────────────────────────────────────────────
 // ── 🤖 프리시즌 전 등급 AI 지휘관 봇 로스터 (브론즈 ~ 그랜드마스터) ───────────────
@@ -1150,7 +1190,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
     if (!m) return 0;
     const atk = m.stats?.atk || 10;
     const def = m.stats?.def || 10;
-    const hp = m.maxHp || m.stats?.hp || 100;
+    const hp = m.maxHp || 100;
     return Math.round(atk * 3 + def * 2 + hp / 5);
   }, []);
 
@@ -1219,6 +1259,8 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
   const nemesisTotalDamage = nemesisState?.totalDamage || 0;
 
   const tacticalTower = useMemo(() => gm.getTacticalTower(), [gm, state.invasionState, turnTick]);
+  const tacticalTowerLevel = [tacticalTower.attack, tacticalTower.defense, tacticalTower.utility]
+    .reduce((sum, b) => sum + (b?.tier1 || 0) + (b?.tier2 || 0) + (b?.tier3 || 0), 0);
   const isPeaceShieldActive = Boolean(state.invasionState?.peaceShieldActive);
   const invasionWins = state.invasionState?.totalWins || 0;
   const totalInvasions = state.invasionState?.totalInvasions || 0;
@@ -1417,8 +1459,18 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
     };
 
     // 3. 아군 3인 선발 전투원 빌드
+    // 상대와 동일하게 오퍼레이터(리더) 가호를 공격력/방어력/HP에 반영
+    const pLeaderHero = leaderHero || operatorHero;
+    const pBuffs = pLeaderHero ? gm.getLeaderBlessing(pLeaderHero)?.buffs : undefined;
+    const pAll = pBuffs?.allStatsBonus || 1.0;
     const pCombatants: ArenaCombatant[] = mainHeroes.map((h, idx) => {
-      const eff = gm.getHeroEffectiveStats(h);
+      const base = gm.getHeroEffectiveStats(h);
+      const eff = {
+        ...base,
+        atk: Math.round(base.atk * (pBuffs?.atkBonus || 1.0) * pAll),
+        def: Math.round(base.def * (pBuffs?.defBonus || 1.0) * pAll),
+        maxHp: Math.round(base.maxHp * (pBuffs?.maxHpBonus || 1.0) * pAll),
+      };
       const cls = CHARACTER_CLASSES[h.classId] || CHARACTER_CLASSES['squire'];
       const allSkills: Skill[] = buildHeroCombatSkills(h, cls, gm);
       return {
@@ -1648,15 +1700,11 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
   const addFeverBadge = useCallback((badgeType: FeverBadgeType) => {
     const banned = getWeeklyBannedBadge();
     if (banned !== 'none' && badgeType === banned) return;
-    let becameFull = false;
-    setFeverBadges(prev => {
-      if (prev.length >= 5) return prev;
-      const next = [...prev, badgeType];
-      feverBadgesRef.current = next;
-      if (next.length >= 5) becameFull = true;
-      return next;
-    });
-    if (becameFull && feverCallLeadRef.current === null && oppFeverBadgesRef.current.length < 5) {
+    if (feverBadgesRef.current.length >= 5) return;
+    const next = [...feverBadgesRef.current, badgeType];
+    feverBadgesRef.current = next;
+    setFeverBadges(next);
+    if (next.length >= 5 && feverCallLeadRef.current === null && oppFeverBadgesRef.current.length < 5) {
       feverCallLeadRef.current = 'player';
       feverCallCountdownRef.current = 3;
       setFeverCallLead('player');
@@ -1668,15 +1716,11 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
   const addOppFeverBadge = useCallback((badgeType: FeverBadgeType) => {
     const banned = getWeeklyBannedBadge();
     if (banned !== 'none' && badgeType === banned) return;
-    let becameFull = false;
-    setOppFeverBadges(prev => {
-      if (prev.length >= 5) return prev;
-      const next = [...prev, badgeType];
-      oppFeverBadgesRef.current = next;
-      if (next.length >= 5) becameFull = true;
-      return next;
-    });
-    if (becameFull && feverCallLeadRef.current === null && feverBadgesRef.current.length < 5) {
+    if (oppFeverBadgesRef.current.length >= 5) return;
+    const next = [...oppFeverBadgesRef.current, badgeType];
+    oppFeverBadgesRef.current = next;
+    setOppFeverBadges(next);
+    if (next.length >= 5 && feverCallLeadRef.current === null && feverBadgesRef.current.length < 5) {
       feverCallLeadRef.current = 'opp';
       feverCallCountdownRef.current = 3;
       setFeverCallLead('opp');
@@ -1823,7 +1867,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
         if (deadIdx >= 0) {
           const targetHero = updatedPTeam[deadIdx];
           const reviveHp = Math.round(targetHero.maxHp * (syn.reviveHpPct || 0.5));
-          updatedPTeam[deadIdx] = { ...targetHero, currentHp: reviveHp };
+          updatedPTeam[deadIdx] = { ...targetHero, currentHp: reviveHp, statusEffects: [], isDead: false, isPermanentlyDead: false, deathCountdown: undefined };
         }
       }
       if (syn.partyShieldPct > 0) {
@@ -2128,6 +2172,28 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
     }
   }, [triggerFeverShowdown]);
 
+  // 🩸 지속 피해 적용 (보호막 무시, HP가 0이 되면 사경 돌입)
+  const applyArenaDot = useCallback((me: ArenaCombatant, dot: number) => {
+    const dmg = Math.min(me.currentHp, Math.max(1, Math.round(dot)));
+    me.currentHp -= dmg;
+    if (combatMetricsRef.current[me.id]) combatMetricsRef.current[me.id].damageTaken += dmg;
+    const side = me.isPlayer ? playerTeamRef.current : oppTeamRef.current;
+    const idx = Math.max(0, side.findIndex(c => c.id === me.id));
+    setVfxList(prev => [...prev, {
+      id: `arena_dot_${Date.now()}_${me.id}`,
+      type: 'status_bleed',
+      damage: dmg,
+      x: idx === 0 ? 20 : idx === 1 ? 50 : 80,
+      y: me.isPlayer ? 74 : 24,
+      duration: 500,
+    }]);
+    if (me.currentHp <= 0 && me.deathCountdown === undefined) {
+      me.deathCountdown = 3;
+      me.isDead = true;
+      gm.addLog(`💀 [사경 위기] ${me.name}이(가) 지속 피해로 쓰러져 사경을 헤맵니다! (3턴 유예)`, me.isPlayer ? 'danger' : 'normal');
+    }
+  }, [gm]);
+
   // ── 턴 액션 실행 (광역기 다중 타겟 및 정상 공방 처리) ──────────────────────
   const executeCombatMove = useCallback((attacker: ArenaCombatant, skill: Skill, target: ArenaCombatant) => {
     const opp = activeBattleOppRef.current;
@@ -2158,19 +2224,16 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
     }
 
     // 상태이상 지속시간 감소
-    const nextStatusEffects = (attacker.statusEffects || [])
-      .map(eff => {
-        const curDuration = eff.duration ?? eff.turnsLeft ?? 1;
-        const nextDuration = curDuration - 1;
-        return { ...eff, turnsLeft: nextDuration, duration: nextDuration };
-      })
-      .filter(eff => (eff.duration ?? eff.turnsLeft ?? 0) > 0);
+    const nextStatusEffects = tickArenaEffects(attacker.statusEffects);
+    const dotDamage = getArenaDot(attacker); // 행동을 마친 뒤 적용
+    const isBlinded = hasArenaEffect(attacker, 'blind');
 
     const updatedAttacker: ArenaCombatant = {
       ...attacker,
       currentMp,
       cooldowns: nextCooldowns,
       statusEffects: nextStatusEffects,
+      ccImmune: false,
     };
 
     // 2. 광역기(AOE) 판별 및 대상 유닛 목록 선정
@@ -2192,7 +2255,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
 
     // 3. 데미지 또는 회복 계산
     const ARENA_ATK_SCALE = 0.70; // 긴장감 있는 상호 공방 계수
-    const effectiveAtk = attacker.atk * ARENA_ATK_SCALE;
+    const effectiveAtk = attacker.atk * ARENA_ATK_SCALE * getArenaAtkMult(attacker);
     const isHealing = skill.effectType === 'heal';
     const isShield = skill.effectType === 'shield';
 
@@ -2261,7 +2324,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
       } else {
         // 💨 회피 (Dodge / Evade) 판정
         const evadeChance = Math.min(0.25, Math.max(0.04, (t.spd * 0.001) + (t.luck * 0.001)));
-        const isEvaded = Math.random() < evadeChance;
+        const isEvaded = Math.random() < evadeChance || (isBlinded && Math.random() < 0.5);
         if (isEvaded) {
           if (combatMetricsRef.current[t.id]) {
             combatMetricsRef.current[t.id].dodges += 1;
@@ -2283,11 +2346,14 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
         if (magicSchool === 'holy') {
           critChance = Math.min(1.0, critChance + 0.30); // ✨ 신성: 치명타 확률 30% 상승
         }
+        if (skill.positionBonus === 'back' && t.position === 'back') {
+          critChance = Math.min(1.0, critChance + 0.20); // 🎯 후열 저격: 치명타 판정 전에 반영
+        }
         const isCrit = Math.random() < critChance;
         if (isCrit) anyCrit = true;
         const critMultiplier = attacker.critDmg || 1.5;
 
-        let effectiveDef = t.def * ARENA_DEF_SCALE; // 🛡️ 방어력 스케일 적용
+        let effectiveDef = t.def * ARENA_DEF_SCALE * getArenaDefMult(t); // 🛡️ 방어력 스케일 및 강화/약화 적용
         if (magicSchool === 'dark') {
           effectiveDef = effectiveDef * 0.80; // 🔮 암흑: 기본 방어 관통 20%
         }
@@ -2314,7 +2380,6 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
           rawDmg *= 1.25;
         } else if (skill.positionBonus === 'back' && t.position === 'back') {
           rawDmg *= 1.20;
-          critChance = Math.min(1.0, critChance + 0.20);
         }
         const minDmg = Math.max(15, Math.floor(baseAtkPower * 0.25));
         let dmg = Math.max(minDmg, Math.floor(rawDmg * (isCrit ? critMultiplier : 1.0)));
@@ -2324,9 +2389,9 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
         const gearDrainPct = attacker.drainPercent || 0;
         const totalDrainPct = (isDrainSkill ? 35 : 0) + gearDrainPct;
         if (totalDrainPct > 0 && dmg > 0) {
-          const drainHeal = Math.min(attacker.maxHp - attacker.currentHp, Math.round(dmg * (totalDrainPct / 100)));
+          const drainHeal = Math.min(updatedAttacker.maxHp - updatedAttacker.currentHp, Math.round(dmg * (totalDrainPct / 100)));
           if (drainHeal > 0) {
-            attacker.currentHp += drainHeal;
+            updatedAttacker.currentHp += drainHeal;
           }
         }
 
@@ -2397,6 +2462,16 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
           }
         }
 
+        // 막 행동 불능에서 벗어난 대상은 연속으로 기절/빙결되지 않음
+        if (addedEffect && t.ccImmune && (addedEffect.type === 'stun' || addedEffect.type === 'freeze')) {
+          addedEffect = undefined;
+        }
+
+        // 🛡️ 보호막 선흡수
+        const absorbed = absorbWithArenaShield(t.statusEffects || [], dmg);
+        const shieldAbsorbed = dmg - absorbed.dmg;
+        dmg = absorbed.dmg;
+
         totalDamageDealt += dmg;
         targetResults.push({
           unitId: t.id,
@@ -2406,6 +2481,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
           isHeal: false,
           isShield: false,
           isAssistGuarded,
+          shieldAbsorbed,
           addedEffect,
         } as any);
       }
@@ -2584,7 +2660,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
       const isAttacker = c.id === updatedAttacker.id;
       const base = isAttacker ? updatedAttacker : c;
       if (res) {
-        const effects = [...(base.statusEffects || [])];
+        const effects = absorbWithArenaShield(base.statusEffects || [], (res as any).shieldAbsorbed || 0).effects;
         if (res.addedEffect) effects.push(res.addedEffect);
         let deathCountdown = base.deathCountdown;
         let isDead = base.isDead;
@@ -2626,7 +2702,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
       const isAttacker = c.id === updatedAttacker.id;
       const base = isAttacker ? updatedAttacker : c;
       if (res) {
-        const effects = [...(base.statusEffects || [])];
+        const effects = absorbWithArenaShield(base.statusEffects || [], (res as any).shieldAbsorbed || 0).effects;
         if (res.addedEffect) effects.push(res.addedEffect);
         let deathCountdown = base.deathCountdown;
         let isDead = base.isDead;
@@ -2723,8 +2799,10 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
         const liveTarget = targetSide.find(c => c.id === mainTarget.id);
         if (liveTarget && liveTarget.currentHp > 0) {
           const rawAssistDmg = Math.max(20, Math.round(suppEff.atk * 0.65));
-          const effectiveDef = liveTarget.def * ARENA_DEF_SCALE; // 🛡️ 방어력 50% 너프 적용
-          const assistDmg = Math.max(10, Math.floor(rawAssistDmg * (1 - (effectiveDef / (effectiveDef + getArenaDRConstant())))));
+          const effectiveDef = liveTarget.def * ARENA_DEF_SCALE * getArenaDefMult(liveTarget); // 🛡️ 방어력 50% 너프 적용
+          const assistAbsorb = absorbWithArenaShield(liveTarget.statusEffects || [], Math.max(10, Math.floor(rawAssistDmg * (1 - (effectiveDef / (effectiveDef + getArenaDRConstant()))))));
+          const assistDmg = assistAbsorb.dmg;
+          liveTarget.statusEffects = assistAbsorb.effects;
           liveTarget.currentHp = Math.max(0, liveTarget.currentHp - assistDmg);
 
           const tIdx = Math.max(0, targetSide.findIndex(c => c.id === liveTarget.id));
@@ -2757,6 +2835,20 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
         }
       }
     }
+
+    // 🩸 행동을 마친 유닛의 화상·출혈·중독 지속 피해
+    if (dotDamage > 0) {
+      const me = (attacker.isPlayer ? nextP : nextO).find(c => c.id === attacker.id);
+      if (me && me.currentHp > 0) applyArenaDot(me, dotDamage);
+    }
+
+    // 원호 추가타로 쓰러진 유닛도 사경 유예를 적용
+    [...nextP, ...nextO].forEach(c => {
+      if (c.currentHp <= 0 && c.deathCountdown === undefined && !c.isPermanentlyDead) {
+        c.deathCountdown = 3;
+        c.isDead = true;
+      }
+    });
 
     // 팀 상태 동기화 (난입 없이 3선발 그대로 유지)
     playerTeamRef.current = nextP;
@@ -2837,7 +2929,53 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
     activeCombatantIdRef.current = nextId;
     setActiveCombatantId(nextId);
     setTurnTick(t => t + 1);
-  }, [battleRound, gm, addFeverBadge, addOppFeverBadge, triggerLeaderUltimate, triggerOppLeaderUltimate, finishBattle, battleSpeed]);
+  }, [battleRound, gm, addFeverBadge, addOppFeverBadge, triggerLeaderUltimate, triggerOppLeaderUltimate, finishBattle, battleSpeed, applyArenaDot]);
+
+  // 💫 기절/빙결된 유닛의 턴 처리: 행동 없이 지속 피해와 지속 턴만 정산하고 다음 순서로 진행
+  const skipStunnedTurn = useCallback((unitId: string) => {
+    const teamRef = playerTeamRef.current.some(c => c.id === unitId) ? playerTeamRef : oppTeamRef;
+    const nextTeam = teamRef.current.map(c => {
+      if (c.id !== unitId) return c;
+      const cooldowns = { ...c.cooldowns };
+      Object.keys(cooldowns).forEach(k => { if (cooldowns[k] > 0) cooldowns[k] -= 1; });
+      const next: ArenaCombatant = { ...c, cooldowns, ccImmune: true, statusEffects: tickArenaEffects(c.statusEffects).filter(e => e.type !== 'stun' && e.type !== 'freeze') };
+      const dot = getArenaDot(c);
+      if (dot > 0) applyArenaDot(next, dot);
+      return next;
+    });
+    const me = nextTeam.find(c => c.id === unitId);
+    teamRef.current = nextTeam;
+    if (teamRef === playerTeamRef) setPlayerTeam(nextTeam); else setOppTeam(nextTeam);
+    if (me) {
+      setActionBanner({ text: `💫 ${tr(me.name)} ➔ ${tr('행동 불가')}`, sub: tr('기절/빙결 상태로 이번 턴을 넘깁니다.'), color: '#ffd54f' });
+    }
+
+    const pAlive = playerTeamRef.current.some(c => c.currentHp > 0);
+    const oAlive = oppTeamRef.current.some(c => c.currentHp > 0);
+    if (!pAlive || !oAlive) {
+      finishBattle(!oAlive);
+      return;
+    }
+
+    const isUnitActive = (c: ArenaCombatant) => !c.isPermanentlyDead && (c.currentHp > 0 || (c.deathCountdown !== undefined && c.deathCountdown > 0));
+    const all = [...playerTeamRef.current, ...oppTeamRef.current].filter(isUnitActive);
+    const queue = roundQueueRef.current.filter(id => all.some(c => c.id === id));
+    const idx = queue.indexOf(unitId);
+    let nextId: string | null;
+    if (idx >= 0 && idx < queue.length - 1) {
+      nextId = queue[idx + 1];
+      roundQueueRef.current = queue;
+    } else {
+      setBattleRound(r => r + 1);
+      const newQueue = all.sort((a, b) => b.spd - a.spd || b.luck - a.luck).map(c => c.id);
+      roundQueueRef.current = newQueue;
+      setRoundQueue(newQueue);
+      nextId = newQueue[0] || null;
+    }
+    activeCombatantIdRef.current = nextId;
+    setActiveCombatantId(nextId);
+    setTurnTick(t => t + 1);
+  }, [applyArenaDot, finishBattle, tr]);
 
   // ── 턴 자동 진행 루프 (스킬 연계 최우선 콤보 AI & Auto Battle) ──────────────────────────────
   useEffect(() => {
@@ -2873,7 +3011,9 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
       isProcessingRef.current = true;
       const delay = battleSpeed === 2 ? 400 : 750;
 
+      let fired = false;
       const dyingTimer = setTimeout(() => {
+        fired = true;
         try {
           if (!activeBattleOppRef.current || finalRewardRef.current || isBattleEndedRef.current) return;
           const side = currentAttacker.isPlayer ? playerTeamRef.current : oppTeamRef.current;
@@ -2958,7 +3098,30 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
           }
         }
       }, delay);
-      return () => clearTimeout(dyingTimer);
+      return () => {
+        clearTimeout(dyingTimer);
+        // 배속 변경 등으로 실행 전에 취소되면 잠금을 풀어 다음 렌더에서 같은 유닛이 이어서 행동
+        if (!fired && !isBattleEndedRef.current) isProcessingRef.current = false;
+      };
+    }
+
+    // 💫 기절/빙결: 자동·수동 모두 행동 불가
+    if (isArenaStunned(currentAttacker)) {
+      isProcessingRef.current = true;
+      let fired = false;
+      const stunTimer = setTimeout(() => {
+        fired = true;
+        try {
+          if (!activeBattleOppRef.current || finalRewardRef.current || isBattleEndedRef.current) return;
+          skipStunnedTurn(currentAttacker.id);
+        } finally {
+          if (!isBattleEndedRef.current) isProcessingRef.current = false;
+        }
+      }, battleSpeed === 2 ? 320 : 600);
+      return () => {
+        clearTimeout(stunTimer);
+        if (!fired && !isBattleEndedRef.current) isProcessingRef.current = false;
+      };
     }
 
     // 수동 모드이고 플레이어 턴인 경우: 플레이어 스킬 입력 대기
@@ -2969,7 +3132,9 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
     isProcessingRef.current = true;
     const delay = battleSpeed === 2 ? 320 : 600;
 
+    let fired = false;
     const timer = setTimeout(() => {
+      fired = true;
       try {
         if (!activeBattleOppRef.current || finalRewardRef.current || isBattleEndedRef.current) return;
 
@@ -3070,8 +3235,25 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
       }
     }, delay);
 
-    return () => clearTimeout(timer);
-  }, [activeBattleOpp, finalReward, activeCombatantId, isAuto, battleSpeed, turnTick, isShowdownCutin, isLeaderUltCutin, isOppLeaderUltCutin, countdown, executeCombatMove, finishBattle]);
+    return () => {
+      clearTimeout(timer);
+      if (!fired && !isBattleEndedRef.current) isProcessingRef.current = false;
+    };
+  }, [activeBattleOpp, finalReward, activeCombatantId, isAuto, battleSpeed, turnTick, isShowdownCutin, isLeaderUltCutin, isOppLeaderUltCutin, countdown, executeCombatMove, finishBattle, skipStunnedTurn]);
+
+  // 📱 결투 중 뒤로가기: 화면만 닫혀 패배가 기록되지 않는 문제를 막고 기권 여부를 확인
+  useEffect(() => {
+    if (!activeBattleOpp || finalReward) return;
+    return registerBackButtonHandler(() => {
+      gameDialog.confirm({
+        title: `🏳️ ${tr('결투 기권')}`,
+        message: tr('지금 나가면 패배로 기록됩니다. 기권하시겠습니까?'),
+        confirmText: tr('기권하기'),
+        cancelText: tr('계속 전투'),
+      }).then(ok => { if (ok) finishBattle(false); });
+      return true;
+    });
+  }, [activeBattleOpp, finalReward, finishBattle, tr]);
 
   // 🛡️ [아레나 멈춤 방지 워치독]: 만약 2.5초 이상 턴이 멈춰 있으면 강제 복구 및 다음 턴 진행
   useEffect(() => {
@@ -4147,7 +4329,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
                       🏆 4인 차원 결투
                     </span>
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1f1929] text-[#ffd54f] border border-[#ffd54f33] font-mono truncate max-w-[130px]">
-                      📜 {arenaEdict.name || tr('자유 결투')}
+                      📜 {arenaEdict.edictName ? tr(arenaEdict.edictName) : tr('자유 결투')}
                     </span>
                   </div>
                   <span className="text-xs text-[#ff8a80] group-hover:translate-x-0.5 transition-transform font-bold">
@@ -4185,15 +4367,6 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
                     </span>
                     <span className="font-bold font-mono" style={{ color: badge.color }}>
                       {badge.label} (#{state.currentArenaRank}) · {state.currentArenaRating}P
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-[#8b9bb4] flex items-center gap-1">
-                      <span>🎟️</span>
-                      <span>{tr('일일 결투 티켓')}</span>
-                    </span>
-                    <span className="font-mono font-bold text-[#ffd54f]">
-                      {state.arenaTickets ?? 3} / 3
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -4432,7 +4605,7 @@ export const ArenaScreen: React.FC<ArenaScreenProps> = ({ isDrawer = false, onCl
                       <span>{tr('전술 방어 타워')}</span>
                     </span>
                     <span className="font-bold font-mono text-[#ffd54f]">
-                      Lv.{tacticalTower?.level || gateLevel}
+                      Lv.{tacticalTowerLevel}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">

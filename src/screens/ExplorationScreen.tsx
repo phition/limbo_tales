@@ -476,8 +476,8 @@ export const ExplorationScreen: React.FC = () => {
     const [floor, setFloor] = useState(gm.dungeonFloor || 1);
   const [danger, setDanger] = useState(gm.dungeonDangerLevel || 0);
   const [isAnimating, setIsAnimating] = useState(false);
-  const [torchTurns, setTorchTurns] = useState<number>(0);
-  const [isEtherTorch, setIsEtherTorch] = useState<boolean>(false);
+  const [torchTurns, setTorchTurns] = useState<number>(gm.torchTurns || 0);
+  const [isEtherTorch, setIsEtherTorch] = useState<boolean>(gm.isEtherTorch);
   const isTorchLit = torchTurns > 0;
   const [eventCard, setEventCard] = useState<EventCard | null>(null);
   const [bossWarning, setBossWarning] = useState<string | null>(null);
@@ -626,9 +626,11 @@ export const ExplorationScreen: React.FC = () => {
       gm.dungeonFloor = floor;
       gm.dungeonDangerLevel = danger;
       gm.campCooldown = campCooldown;
+      gm.torchTurns = torchTurns;
+      gm.isEtherTorch = isEtherTorch;
       gm.saveDungeonSession('exploration');
     }
-  }, [floor, danger, campCooldown, gm]);
+  }, [floor, danger, campCooldown, torchTurns, isEtherTorch, gm]);
 
   const floorIdx = Math.min(Math.max(0, floor - 1), 10);
   const floorColor = FLOOR_ACCENT[floorIdx] || '#ab47bc';
@@ -990,11 +992,17 @@ export const ExplorationScreen: React.FC = () => {
       8350, 8700, 9000,
       9350, 9700, 10000
     ];
-    const crossedAviciMilestone = isAvici ? AVICI_MILESTONES.find(m => danger < m && newDanger >= m) : undefined;
-    const isAviciMilestoneBoss = isAvici && (crossedAviciMilestone !== undefined || (danger < 10000 && newDanger >= 10000));
+    // 이벤트로 위험도가 크게 올라도 지나친 군주를 건너뛰지 않도록, 이번 원정에서 마지막으로 조우한 지점을 기준으로 판정
+    if (isAvici && gm.aviciLastMilestone < 0) {
+      gm.aviciLastMilestone = AVICI_MILESTONES.filter(m => m <= danger).pop() ?? 0;
+    }
+    const prevAviciMilestone = gm.aviciLastMilestone;
+    const crossedAviciMilestone = isAvici ? AVICI_MILESTONES.filter(m => m > prevAviciMilestone && newDanger >= m).pop() : undefined;
+    const isAviciMilestoneBoss = isAvici && crossedAviciMilestone !== undefined;
     const isStandardBoss = !isAvici && newDanger >= maxDanger;
 
     if ((isAviciMilestoneBoss || isStandardBoss) && !gm.isOvercharged) {
+      if (crossedAviciMilestone !== undefined) gm.aviciLastMilestone = crossedAviciMilestone;
       const milestoneReached = crossedAviciMilestone || (newDanger >= 10000 ? 10000 : Math.round(newDanger));
       const isTrueFinal = isAvici && (milestoneReached >= 10000 || newDanger >= 10000);
       const isTierBoss = isAvici && !isTrueFinal && milestoneReached % 1000 === 0;
@@ -1066,6 +1074,7 @@ export const ExplorationScreen: React.FC = () => {
                 const nextD = Math.max(0, newDanger - 10);
                 setDanger(nextD);
                 gm.dungeonDangerLevel = nextD;
+                if (isAvici) gm.aviciLastMilestone = prevAviciMilestone; // 물러선 군주는 다시 조우 가능
                 gm.saveGame();
                 gm.addLog('🏃 보스의 살기를 피해 침착하게 뒤로 물러섰습니다. (위험도 -10 감소)', 'system');
                 setEventCard(null);
@@ -1258,7 +1267,7 @@ export const ExplorationScreen: React.FC = () => {
                     gm.addLog(`✨ [심층 수색 대성공] 골드 ${goldAmt}G, [${dropItem.name} ×${dropItem.qty}], ✨ 에테르 +${extraEther} 추가 발굴!`, 'reward');
                   } else {
                     SoundManager.getInstance().play('hero_hurt');
-                    gm.party.forEach(h => { h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.92)); });
+                    gm.party.forEach(h => { if (h.currentHp > 0) h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.92)); });
                     gm.emit('partyUpdated');
                     gm.addToDungeonInventory('gold', '골드', '🪙', goldAmt);
                     gm.addLog(`⚠️ [상자 함정] 숨겨진 독침 트랩 발동! 파티 전원 HP 8% 피해 (🪙 ${goldAmt}G 회수)`, 'danger');
@@ -1339,7 +1348,7 @@ export const ExplorationScreen: React.FC = () => {
                   gm.addToDungeonInventory(dropItem.key, dropItem.name, dropItem.icon, dropItem.qty);
                   if (roll < 0.40) {
                     SoundManager.getInstance().play('hero_hurt');
-                    gm.party.forEach(h => { h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.92)); });
+                    gm.party.forEach(h => { if (h.currentHp > 0) h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.92)); });
                     gm.emit('partyUpdated');
                     gm.addLog(`⛏️ [맨손 채굴] 골드 ${goldAmt}G 및 [${dropItem.name} ×${dropItem.qty}] 수습 (파편 반동으로 파티원 HP 8% 피해)`, 'danger');
                   } else {
@@ -1353,10 +1362,10 @@ export const ExplorationScreen: React.FC = () => {
                 variant: 'danger',
                 action: () => {
                   SoundManager.getInstance().play('heavy_hit');
-                  const nextD = Math.min(maxDanger, danger + 10);
+                  const nextD = Math.min(maxDanger, newDanger + 10);
                   setDanger(nextD);
                   gm.dungeonDangerLevel = nextD;
-                  gm.party.forEach(h => { h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.90)); });
+                  gm.party.forEach(h => { if (h.currentHp > 0) h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.90)); });
                   gm.emit('partyUpdated');
                   gm.addToDungeonInventory('gold', '골드', '🪙', goldAmt * 2);
                   gm.addToDungeonInventory(dropItem.key, dropItem.name, dropItem.icon, dropItem.qty * 2);
@@ -1492,6 +1501,7 @@ export const ExplorationScreen: React.FC = () => {
                   } else {
                     SoundManager.getInstance().play('hero_hurt');
                     gm.party.forEach(h => {
+                      if (h.currentHp <= 0) return; // 쓰러진 대원은 제외
                       h.currentHp = Math.max(1, Math.floor(h.currentHp * 0.85));
                       gm.applyStatusEffectToHero(h, { type: 'bleed', turnsLeft: 3, totalTurns: 3, magnitude: Math.floor(h.maxHp * 0.05), source: '고대 석관 독가스' });
                     });
@@ -1577,7 +1587,7 @@ export const ExplorationScreen: React.FC = () => {
                     }
 
                     SoundManager.getInstance().play('heal');
-                    const nextD = Math.max(0, danger - 20);
+                    const nextD = Math.max(0, newDanger - 20);
                     setDanger(nextD);
                     gm.dungeonDangerLevel = nextD;
                     gm.party.forEach(h => {
@@ -1657,7 +1667,7 @@ export const ExplorationScreen: React.FC = () => {
                 label: `🔮 [강제 추출] 제단의 에테르 핵 강제 추출 (✨ 에테르 +${etherAmt + 10} / 위험도 +15)`,
                 variant: 'danger',
                 action: () => {
-                  const nextD = Math.min(maxDanger, danger + 15);
+                  const nextD = Math.min(maxDanger, newDanger + 15);
                   setDanger(nextD);
                   gm.dungeonDangerLevel = nextD;
                   gm.addToDungeonInventory('ether', '에테르', '✨', etherAmt + 10);
@@ -1700,7 +1710,7 @@ export const ExplorationScreen: React.FC = () => {
                 variant: 'danger',
                 action: () => {
                   SoundManager.getInstance().play('heavy_hit');
-                  const nextD = Math.min(maxDanger, danger + 25);
+                  const nextD = Math.min(maxDanger, newDanger + 25);
                   setDanger(nextD);
                   gm.dungeonDangerLevel = nextD;
                   gm.addToDungeonInventory('ether', '에테르', '✨', 30);
@@ -1720,7 +1730,7 @@ export const ExplorationScreen: React.FC = () => {
                   if (!hasPickaxe) return;
                   if (hasEnhancedPick) {
                     if (gm.consumeDungeonItem('enhanced_pickaxe', 1)) {
-                      const nextD = Math.max(0, danger - 50);
+                      const nextD = Math.max(0, newDanger - 50);
                       setDanger(nextD);
                       gm.dungeonDangerLevel = nextD;
                       gm.addToDungeonInventory('stone', '석재', '🪨', 20);
@@ -1729,7 +1739,7 @@ export const ExplorationScreen: React.FC = () => {
                     }
                   } else {
                     if (gm.consumeDungeonItem('pickaxe', 1)) {
-                      const nextD = Math.max(0, danger - 25);
+                      const nextD = Math.max(0, newDanger - 25);
                       setDanger(nextD);
                       gm.dungeonDangerLevel = nextD;
                       gm.addToDungeonInventory('stone', '석재', '🪨', 10);
@@ -1745,7 +1755,7 @@ export const ExplorationScreen: React.FC = () => {
                 action: () => {
                   const roll = Math.random();
                   if (roll < 0.80) {
-                    const nextD = Math.max(0, danger - 15);
+                    const nextD = Math.max(0, newDanger - 15);
                     setDanger(nextD);
                     gm.dungeonDangerLevel = nextD;
                     gm.addLog('👟 [숏컷 개척 성공] 지름길을 통해 어둠 속 마물들의 추적을 따돌렸습니다! (위험도 -15 감소)', 'reward');
@@ -1753,7 +1763,7 @@ export const ExplorationScreen: React.FC = () => {
                   } else {
                     gm.addLog('⚠️ [숏컷 기습] 샛길 안쪽에 잠복해 있던 마물과 마주쳤습니다!', 'danger');
                     setEventCard(null);
-                    const squad = generateMonsterSquad(floor, false, danger);
+                    const squad = generateMonsterSquad(floor, false, newDanger);
                     if (squad && squad.length > 0) {
                       gm.currentMonsters = squad;
                       gm.clearBattleSnapshot();
@@ -2023,7 +2033,7 @@ export const ExplorationScreen: React.FC = () => {
                   variant: 'primary',
                   action: () => {
                     const dangerJump = Math.floor(Math.random() * 31) + 30;
-                    const nextD = Math.min(maxDanger, danger + dangerJump);
+                    const nextD = Math.min(maxDanger, newDanger + dangerJump);
                     setDanger(nextD);
                     gm.dungeonDangerLevel = nextD;
                     gm.saveGame();
@@ -2096,7 +2106,7 @@ export const ExplorationScreen: React.FC = () => {
               if (uEvent) {
                 if (!gm.expeditionTriggeredEventIds) gm.expeditionTriggeredEventIds = [];
                 if (!gm.expeditionTriggeredEventIds.includes(uEvent.id)) gm.expeditionTriggeredEventIds.push(uEvent.id);
-                const opts = uEvent.generateOptions({ gm, danger, maxDanger, floor, setDanger, setEventCard, navigateTo, returnToCitadel });
+                const opts = uEvent.generateOptions({ gm, danger: newDanger, maxDanger, floor, setDanger, setEventCard, navigateTo, returnToCitadel });
                 setEventCard({ title: uEvent.title, desc: uEvent.desc, icon: uEvent.icon, iconKey: uEvent.iconKey, options: opts });
               } else {
                 SoundManager.getInstance().play('loot_open');
@@ -2233,7 +2243,7 @@ export const ExplorationScreen: React.FC = () => {
             SoundManager.getInstance().play('portal');
             const opts = uEvent.generateOptions({
               gm,
-              danger,
+              danger: newDanger,
               maxDanger,
               floor,
               setDanger,

@@ -2275,19 +2275,8 @@ export function purifyCorruptedEquipment(item: EquipmentItem, forgeLevel?: numbe
     }
   }
 
-  // 5. 기존 접두사(prefix)나 접미사(suffix) 인챈트가 있다면 인챈트 보너스 합산
-  if (item.prefix?.stats) {
-    Object.entries(item.prefix.stats).forEach(([k, v]) => {
-      const key = k as keyof EquipmentItem['stats'];
-      rolledStats[key] = (rolledStats[key] || 0) + (v as number);
-    });
-  }
-  if (item.suffix?.stats) {
-    Object.entries(item.suffix.stats).forEach(([k, v]) => {
-      const key = k as keyof EquipmentItem['stats'];
-      rolledStats[key] = (rolledStats[key] || 0) + (v as number);
-    });
-  }
+  // 5. 굴린 수치를 기본 스탯으로 저장 (원래 기본 스탯을 남기면 다음 접속 때 재계산되어 정화 결과가 사라짐). 강화와 인챈트는 아래에서 합산
+  const rolledBase = { ...rolledStats };
 
   // 6. 설명 복원 (침식 경고문 제거)
   let cleanDesc = item.description || '';
@@ -2306,8 +2295,8 @@ export function purifyCorruptedEquipment(item: EquipmentItem, forgeLevel?: numbe
     isUnpurified: false,
     isCursed: false,
     curseDesc: undefined,
-    baseStats: { ...baseStatSource },
-    stats: rolledStats,
+    baseStats: rolledBase,
+    stats: recalculateEquipmentStats({ ...item, baseStats: rolledBase }, item.level || 0),
     description: cleanDesc,
     setId: item.setId || (resolveEquipmentBossFloor(item) ? BOSS_SET_BONUSES[resolveEquipmentBossFloor(item)!]?.setId : undefined),
     setName: item.setName || (resolveEquipmentBossFloor(item) ? BOSS_SET_BONUSES[resolveEquipmentBossFloor(item)!]?.setName : undefined),
@@ -2804,6 +2793,11 @@ export function getForgeEquipmentRecipes(forgeLevel: number = 1): EquipmentRecip
       affinity: ['all']
     }
   ];
+}
+
+/** 장비 강화 단계. 강화 수치는 level에 저장되며 enhanceLevel은 일부 이벤트 장비에만 있는 별칭 */
+export function getEquipmentEnhanceLevel(item?: EquipmentItem | null): number {
+  return Math.max(item?.level || 0, item?.enhanceLevel || 0);
 }
 
 /**

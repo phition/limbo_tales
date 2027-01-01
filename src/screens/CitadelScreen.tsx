@@ -430,6 +430,13 @@ const EquipmentEnhanceModal: React.FC<EquipmentEnhanceModalProps> = ({
         tone: 'primary'
       });
       onClose();
+    } else if (!res.destroyed) {
+      await gameAlert({
+        title: '장비 각성 실패',
+        message: `${res.error || '각성에 실패했습니다.'}\n[${itemName}]은(는) 파괴되지 않았습니다.`,
+        icon: '🛡️',
+        tone: 'warning'
+      });
     } else {
       SoundManager.getInstance().play('heavy_hit');
       await gameAlert({
@@ -4688,8 +4695,8 @@ const BarracksDrawer: React.FC<{
 
     // 3. 후열: 힐러/원거리/지원 우선
     const support = [...available].filter(h => !partyHeroIds.has(h.id)).sort((a, b) => {
-      const roleA = (CHARACTER_CLASSES[a.classId]?.role === 'healer' || CHARACTER_CLASSES[a.classId]?.role === 'ranger') ? 10000 : 0;
-      const roleB = (CHARACTER_CLASSES[b.classId]?.role === 'healer' || CHARACTER_CLASSES[b.classId]?.role === 'ranger') ? 10000 : 0;
+      const roleA = (CHARACTER_CLASSES[a.classId]?.role === 'healer' || CHARACTER_CLASSES[a.classId]?.role === 'gunner') ? 10000 : 0;
+      const roleB = (CHARACTER_CLASSES[b.classId]?.role === 'healer' || CHARACTER_CLASSES[b.classId]?.role === 'gunner') ? 10000 : 0;
       return (roleB + b.stats.spd * 2 + b.stats.luck) - (roleA + a.stats.spd * 2 + a.stats.luck);
     })[0];
     if (support) partyHeroIds.add(support.id);
@@ -15735,6 +15742,7 @@ export const CitadelScreen: React.FC = () => {
           gm.modifyResource('gold', expeditionReport.totalGold);
         }
         expeditionReport.items.forEach(it => {
+          if (it.key === 'gold') return; // 금화는 위에서 이미 지급
           if (it.itemType === 'resource' || it.itemType === 'gold' || (!it.key.startsWith('ooparts_') && !it.key.startsWith('relic_') && !it.key.startsWith('memoir_'))) {
             if (gm.resources[it.key as keyof GameResources] !== undefined) {
               gm.modifyResource(it.key as keyof GameResources, it.qty);
@@ -15912,6 +15920,7 @@ export const CitadelScreen: React.FC = () => {
   // 🏰 던전 원정 귀환 시 전리품 정산 보고서 자동 팝업
   useEffect(() => {
     if (gm.returnReport) {
+      setIsLootDoubled(false);
       setExpeditionReport(gm.returnReport);
       gm.returnReport = null;
       SoundManager.getInstance().play('loot_open');
@@ -15919,6 +15928,7 @@ export const CitadelScreen: React.FC = () => {
     const handleExpeditionSettled = (data: unknown) => {
       const report = data as ExpeditionReturnReport;
       if (report) {
+        setIsLootDoubled(false);
         setExpeditionReport(report);
         SoundManager.getInstance().play('loot_open');
       }

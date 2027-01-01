@@ -358,6 +358,13 @@ export const FactionWarView: React.FC = () => {
         });
         return;
       }
+      await gameAlert({
+        title: '🎁 원정 결과 수령 대기',
+        message: `[${warState.marchingOrder.targetName}]에 도착한 원정대의 전투 결과를 먼저 확인해 주세요. 새로 출정하면 이전 결과가 사라집니다.`,
+        icon: '🎁',
+        tone: 'warning',
+      });
+      return;
     }
 
     const unlockCheck = isGateUnlockedToAttack(gateId);
@@ -489,6 +496,13 @@ export const FactionWarView: React.FC = () => {
         });
         return;
       }
+      await gameAlert({
+        title: '🎁 원정 결과 수령 대기',
+        message: `[${warState.marchingOrder.targetName}]에 도착한 원정대의 전투 결과를 먼저 확인해 주세요. 새로 출정하면 이전 결과가 사라집니다.`,
+        icon: '🎁',
+        tone: 'warning',
+      });
+      return;
     }
 
     if (nState.ownerFaction === myFaction) {
@@ -560,6 +574,72 @@ export const FactionWarView: React.FC = () => {
       icon: '🚩',
       tone: 'primary',
     });
+  };
+
+  // 🛡️ 아군 점령 거점에 3인 결사대 주둔 (거점당 지휘관 1분대)
+  const handleDeployGarrison = async (nodeId: StrongholdId) => {
+    const nDef = FACTION_WAR_NODES[nodeId];
+    const nState = warState.nodes[nodeId];
+    if (!nDef || !nState || nDef.isHq || nState.ownerFaction !== myFaction) return;
+
+    if (!mySquadInfo.isFullyDispatched) {
+      await gameAlert({
+        title: '⚠️ 3인 결사대 미편성',
+        message: '전쟁에 출전할 3인 전담 결사대가 편성되지 않았습니다. 상단 [3인 결사대] 버튼을 눌러 부대를 차출해 주세요.',
+        icon: '⚔️',
+        tone: 'danger',
+      });
+      setIsDispatchModalOpen(true);
+      return;
+    }
+
+    const myUid = FirebaseService.getInstance().getCurrentUser()?.uid || 'master_commander';
+    const alreadyStationed = nState.garrisons.some((g) => g.commanderUid === myUid);
+    if (alreadyStationed || nState.garrisons.length >= nDef.maxGarrisons) {
+      await gameAlert({
+        title: '🛡️ 주둔 불가',
+        message: alreadyStationed
+          ? `[${nDef.name}]에는 이미 내 수비 분대가 주둔 중입니다.`
+          : `[${nDef.name}]의 주둔 슬롯이 가득 찼습니다. (${nState.garrisons.length} / ${nDef.maxGarrisons})`,
+        icon: '🛡️',
+        tone: 'warning',
+      });
+      return;
+    }
+
+    const commanderNick = FirebaseService.getInstance().getCommanderCallsign();
+    const leader = mySquadInfo.heroes[0];
+    const entry: GarrisonSquadEntry = {
+      id: `gar_${Date.now()}`,
+      commanderUid: myUid,
+      commanderName: commanderNick,
+      faction: myFaction,
+      combatPower: mySquadInfo.totalCp,
+      fatigue: 0,
+      defendWins: 0,
+      deployedAt: Date.now(),
+      leaderClassId: leader?.classId || 'paladin',
+      leaderName: leader?.name || '결사대 선봉장',
+    };
+
+    SoundManager.getInstance().play('shield');
+    setWarState((prev) => {
+      const curNode = prev.nodes[nodeId];
+      // 연타로 같은 분대가 두 번 주둔하거나 인장을 중복 수령하지 않도록 최신 상태에서 재확인
+      if (
+        curNode.ownerFaction !== myFaction ||
+        curNode.garrisons.length >= nDef.maxGarrisons ||
+        curNode.garrisons.some((g) => g.commanderUid === myUid)
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        constellationSeals: prev.constellationSeals + 100,
+        nodes: { ...prev.nodes, [nodeId]: { ...curNode, garrisons: [...curNode.garrisons, entry] } },
+      };
+    });
+    appendWarLog(`🛡️ [${commanderNick}]님의 수비 분대가 [${nDef.name}]에 주둔했습니다. (성좌의 인장 +100)`, myFaction);
   };
 
   // ⚡ 1시간 원정 즉시 완료 (마스터 테스트 또는 1시간 도래 시 해결 함수)

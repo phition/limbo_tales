@@ -12,7 +12,8 @@
 
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { ref, get } from 'firebase/database';
+import { ref } from 'firebase/database';
+import { getWithTimeout } from '../utils/firebaseRead';
 import { db } from './firebaseConfig';
 
 export interface RemoteVersionInfo {
@@ -97,12 +98,12 @@ export class AppVersionService {
     // 1. Firebase Realtime Database 우선 조회 (/app_version 또는 /system_config/app_version)
     if (db) {
       try {
-        const snapshot1 = await get(ref(db, 'app_version'));
+        const snapshot1 = await getWithTimeout(ref(db, 'app_version'));
         if (snapshot1.exists()) {
           const val = snapshot1.val();
           return this.normalizeRemoteInfo(val);
         }
-        const snapshot2 = await get(ref(db, 'system_config/app_version'));
+        const snapshot2 = await getWithTimeout(ref(db, 'system_config/app_version'));
         if (snapshot2.exists()) {
           const val = snapshot2.val();
           return this.normalizeRemoteInfo(val);
